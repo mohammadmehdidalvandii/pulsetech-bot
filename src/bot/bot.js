@@ -7,13 +7,14 @@ import { registerStatusCommand } from './commands/status.js';
 import { registerHelpCommand } from './commands/help.js';
 import { registerTestErrorCommand } from './commands/testError.js';
 import { registerBroadcastCommand } from './commands/broadcast.js';
+import { registerStatsCommand } from './commands/stats.js';
 import { registerRegistrationHandler } from './handlers/registration.js';
 
 export function createBot() {
   const bot = new Bot(env.botToken, {
     client: {
       apiRoot: env.telegramApiRoot,
-      timeoutSeconds: 10,
+      timeoutSeconds: 30,
     },
   });
   const pendingRegistrations = new Map();
@@ -24,6 +25,7 @@ export function createBot() {
   registerHelpCommand(bot);
   registerTestErrorCommand(bot);
   registerBroadcastCommand(bot);
+  registerStatsCommand(bot);
   registerRegistrationHandler(bot, pendingRegistrations);
 
   bot.catch(async (err) => {
