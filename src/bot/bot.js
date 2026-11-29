@@ -1,4 +1,4 @@
-import { Bot } from 'grammy';
+import { Bot, HttpError } from 'grammy';
 import { env } from '../config/env.js';
 import { reportError, ErrorSeverity } from '../services/error.service.js';
 import { registerStartCommand } from './commands/start.js';
@@ -19,6 +19,28 @@ export function createBot() {
   });
   const pendingRegistrations = new Map();
 
+  // Catch transient network/proxy errors inside middleware so they never leak to unhandledRejection
+  bot.use(async (ctx, next) => {
+    try {
+      await next();
+    } catch (err) {
+      const innerError = err?.error || err;
+      const isNetworkError =
+        innerError instanceof HttpError ||
+        String(innerError?.message || '').includes('Network request for');
+
+      await reportError({
+        context: 'telegram.middleware',
+        error: innerError,
+        severity: isNetworkError ? ErrorSeverity.WARN : ErrorSeverity.ERROR,
+        meta: {
+          update_id: ctx.update?.update_id,
+          chat_id: ctx.chat?.id,
+        },
+      });
+    }
+  });
+
   registerStartCommand(bot, pendingRegistrations);
   registerStopCommand(bot, pendingRegistrations);
   registerStatusCommand(bot);
@@ -29,10 +51,15 @@ export function createBot() {
   registerRegistrationHandler(bot, pendingRegistrations);
 
   bot.catch(async (err) => {
+    const innerError = err.error || err;
+    const isNetworkError =
+      innerError instanceof HttpError ||
+      String(innerError?.message || '').includes('Network request for');
+
     await reportError({
       context: 'telegram.bot.catch',
-      error: err.error || err,
-      severity: ErrorSeverity.ERROR,
+      error: innerError,
+      severity: isNetworkError ? ErrorSeverity.WARN : ErrorSeverity.ERROR,
       meta: {
         update_id: err.ctx?.update?.update_id,
         chat_id: err.ctx?.chat?.id,

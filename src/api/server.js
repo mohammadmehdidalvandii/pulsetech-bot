@@ -9,7 +9,7 @@ export function startInternalApiServer(bot) {
     ? webhookCallback(bot, 'http', {
         secretToken: env.webhook.secret || undefined,
         onTimeout: 'return',
-        timeoutMilliseconds: 10000,
+        timeoutMilliseconds: 25000,
       })
     : null;
 
