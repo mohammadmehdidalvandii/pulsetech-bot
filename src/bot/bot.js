@@ -9,6 +9,7 @@ import { registerTestErrorCommand } from './commands/testError.js';
 import { registerBroadcastCommand } from './commands/broadcast.js';
 import { registerStatsCommand } from './commands/stats.js';
 import { registerPreviewCommand } from './commands/preview.js';
+import { registerAdminPanel } from './commands/admin.js';
 import { registerRegistrationHandler } from './handlers/registration.js';
 
 export function createBot() {
@@ -20,7 +21,6 @@ export function createBot() {
   });
   const pendingRegistrations = new Map();
 
-  // Catch transient network/proxy errors inside middleware so they never leak to unhandledRejection
   bot.use(async (ctx, next) => {
     try {
       await next();
@@ -50,6 +50,7 @@ export function createBot() {
   registerBroadcastCommand(bot);
   registerStatsCommand(bot);
   registerPreviewCommand(bot);
+  registerAdminPanel(bot);
   registerRegistrationHandler(bot, pendingRegistrations);
 
   bot.catch(async (err) => {
