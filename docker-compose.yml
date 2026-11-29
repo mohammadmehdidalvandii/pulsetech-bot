@@ -19,6 +19,15 @@ services:
       timeout: 5s
       retries: 5
 
+  pulsetech-xray:
+    build: ./xray
+    container_name: pulsetech-xray
+    restart: unless-stopped
+    environment:
+      XRAY_LINK: ${XRAY_LINK}
+    networks:
+      - pulsetech-internal
+
   pulsetech-bot:
     build: .
     container_name: pulsetech-bot
@@ -26,11 +35,14 @@ services:
     depends_on:
       pulsetech-postgres:
         condition: service_healthy
+      pulsetech-xray:
+        condition: service_started
     environment:
       NODE_ENV: production
       NODE_OPTIONS: --dns-result-order=ipv4first
       BOT_TOKEN: ${BOT_TOKEN}
-      TELEGRAM_API_ROOT: ${TELEGRAM_API_ROOT:-https://api.telegram.org}
+      TELEGRAM_API_ROOT: https://api.telegram.org
+      TELEGRAM_PROXY_URL: ${TELEGRAM_PROXY_URL:-http://pulsetech-xray:10809}
       ADMIN_TELEGRAM_ID: ${ADMIN_TELEGRAM_ID:-}
       WEBHOOK_URL: ${WEBHOOK_URL:-}
       WEBHOOK_SECRET: ${WEBHOOK_SECRET:-}

@@ -1,4 +1,5 @@
 import { Bot, HttpError } from 'grammy';
+import { HttpsProxyAgent } from 'https-proxy-agent';
 import { env } from '../config/env.js';
 import { reportError, ErrorSeverity } from '../services/error.service.js';
 import { registerStartCommand } from './commands/start.js';
@@ -26,10 +27,15 @@ function extractUserMeta(ctx) {
 }
 
 export function createBot() {
+  const proxyAgent = env.telegramProxyUrl
+    ? new HttpsProxyAgent(env.telegramProxyUrl)
+    : undefined;
+
   const bot = new Bot(env.botToken, {
     client: {
       apiRoot: env.telegramApiRoot,
       timeoutSeconds: 30,
+      ...(proxyAgent ? { baseFetchConfig: { agent: proxyAgent } } : {}),
     },
   });
   const pendingRegistrations = new Map();

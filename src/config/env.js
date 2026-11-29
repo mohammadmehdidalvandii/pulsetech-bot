@@ -22,6 +22,7 @@ for (const key of requiredEnvVars) {
 export const env = {
   botToken: process.env.BOT_TOKEN,
   telegramApiRoot: process.env.TELEGRAM_API_ROOT || 'https://api.telegram.org',
+  telegramProxyUrl: process.env.TELEGRAM_PROXY_URL || null,
   adminTelegramId: process.env.ADMIN_TELEGRAM_ID || null,
   webhook: {
     url: process.env.WEBHOOK_URL || null,
