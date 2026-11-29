@@ -43,8 +43,28 @@ export async function handleRequest(req, res, bot) {
         return sendJson(res, 400, { error: 'newsletter_id is required and must be a number' });
       }
 
-      const stats = await broadcastNewsletter(bot, newsletterId);
-      return sendJson(res, 200, { success: true, stats });
+      sendJson(res, 202, {
+        success: true,
+        accepted: true,
+        newsletter_id: newsletterId,
+        message: 'Broadcast queued and running in background',
+      });
+
+      broadcastNewsletter(bot, newsletterId)
+        .then((stats) => {
+          console.log(`✅ Background broadcast #${newsletterId} completed:`, stats);
+        })
+        .catch(async (err) => {
+          console.error(`❌ Background broadcast #${newsletterId} failed:`, err);
+          await reportError({
+            context: 'api.internal.broadcast.background',
+            error: err,
+            severity: ErrorSeverity.CRITICAL,
+            metadata: { newsletterId },
+          });
+        });
+
+      return;
     } catch (err) {
       await reportError({
         context: 'api.internal.broadcast',
@@ -57,8 +77,26 @@ export async function handleRequest(req, res, bot) {
 
   if (method === 'POST' && url === '/internal/no-news') {
     try {
-      const result = await broadcastNoNews(bot);
-      return sendJson(res, 200, { success: true, result });
+      sendJson(res, 202, {
+        success: true,
+        accepted: true,
+        message: 'No-news broadcast queued in background',
+      });
+
+      broadcastNoNews(bot)
+        .then((result) => {
+          console.log('✅ Background no-news broadcast completed:', result);
+        })
+        .catch(async (err) => {
+          console.error('❌ Background no-news broadcast failed:', err);
+          await reportError({
+            context: 'api.internal.no-news.background',
+            error: err,
+            severity: ErrorSeverity.ERROR,
+          });
+        });
+
+      return;
     } catch (err) {
       await reportError({
         context: 'api.internal.no-news',

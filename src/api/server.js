@@ -8,6 +8,8 @@ export function startInternalApiServer(bot) {
   const handleWebhook = env.webhook.url
     ? webhookCallback(bot, 'http', {
         secretToken: env.webhook.secret || undefined,
+        onTimeout: 'return',
+        timeoutMilliseconds: 10000,
       })
     : null;
 
