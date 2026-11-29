@@ -52,7 +52,7 @@ export async function broadcastNewsletter(bot, newsletterId) {
     else if (outcome === 'pending') stats.retry_scheduled++;
     else if (outcome === 'failed') stats.failed_deliveries++;
 
-    await sleep(40);
+    await sleep(150);
   }
 
   const summaryRes = await query(`
@@ -95,7 +95,7 @@ export async function broadcastNoNews(bot) {
         failedCount++;
       }
     }
-    await sleep(40);
+    await sleep(150);
   }
 
   const result = {

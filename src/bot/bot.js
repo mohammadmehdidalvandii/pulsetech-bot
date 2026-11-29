@@ -13,6 +13,7 @@ export function createBot() {
   const bot = new Bot(env.botToken, {
     client: {
       apiRoot: env.telegramApiRoot,
+      timeoutSeconds: 10,
     },
   });
   const pendingRegistrations = new Map();

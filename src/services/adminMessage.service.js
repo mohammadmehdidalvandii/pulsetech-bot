@@ -46,7 +46,7 @@ export async function broadcastAdminMessage(bot, text, adminId) {
         failed++;
       }
     }
-    await sleep(40);
+    await sleep(150);
   }
 
   const stats = {
