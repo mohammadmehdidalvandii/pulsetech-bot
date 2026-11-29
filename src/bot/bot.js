@@ -12,6 +12,19 @@ import { registerPreviewCommand } from './commands/preview.js';
 import { registerAdminPanel } from './commands/admin.js';
 import { registerRegistrationHandler } from './handlers/registration.js';
 
+function extractUserMeta(ctx) {
+  const from = ctx?.from;
+  const fullName = [from?.first_name, from?.last_name].filter(Boolean).join(' ');
+
+  return {
+    update_id: ctx?.update?.update_id,
+    chat_id: ctx?.chat?.id,
+    telegram_id: from?.id,
+    username: from?.username,
+    full_name: fullName || undefined,
+  };
+}
+
 export function createBot() {
   const bot = new Bot(env.botToken, {
     client: {
@@ -34,10 +47,7 @@ export function createBot() {
         context: 'telegram.middleware',
         error: innerError,
         severity: isNetworkError ? ErrorSeverity.WARN : ErrorSeverity.ERROR,
-        meta: {
-          update_id: ctx.update?.update_id,
-          chat_id: ctx.chat?.id,
-        },
+        meta: extractUserMeta(ctx),
       });
     }
   });
@@ -63,10 +73,7 @@ export function createBot() {
       context: 'telegram.bot.catch',
       error: innerError,
       severity: isNetworkError ? ErrorSeverity.WARN : ErrorSeverity.ERROR,
-      meta: {
-        update_id: err.ctx?.update?.update_id,
-        chat_id: err.ctx?.chat?.id,
-      },
+      meta: extractUserMeta(err.ctx),
     });
   });
 
