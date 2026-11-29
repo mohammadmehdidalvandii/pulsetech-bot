@@ -8,6 +8,7 @@ import { registerHelpCommand } from './commands/help.js';
 import { registerTestErrorCommand } from './commands/testError.js';
 import { registerBroadcastCommand } from './commands/broadcast.js';
 import { registerStatsCommand } from './commands/stats.js';
+import { registerPreviewCommand } from './commands/preview.js';
 import { registerRegistrationHandler } from './handlers/registration.js';
 
 export function createBot() {
@@ -48,6 +49,7 @@ export function createBot() {
   registerTestErrorCommand(bot);
   registerBroadcastCommand(bot);
   registerStatsCommand(bot);
+  registerPreviewCommand(bot);
   registerRegistrationHandler(bot, pendingRegistrations);
 
   bot.catch(async (err) => {
