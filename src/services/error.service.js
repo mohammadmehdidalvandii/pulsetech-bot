@@ -41,8 +41,8 @@ async function enrichUserMeta(rawMeta = {}) {
       let dbUser = null;
       if (meta.user_id) {
         dbUser = await userRepo.findById(meta.user_id);
-      } else if (meta.telegram_id || meta.chat_id) {
-        const tgId = meta.telegram_id || meta.chat_id;
+      } else if (meta.telegram_id || meta.chat_id || meta.triggered_by) {
+        const tgId = meta.telegram_id || meta.chat_id || meta.triggered_by;
         dbUser = await userRepo.findByTelegramId(tgId);
       }
 

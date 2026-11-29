@@ -10,6 +10,8 @@ export async function triggerAdminTestError(ctx) {
     return;
   }
 
+  const fullName = [ctx.from?.first_name, ctx.from?.last_name].filter(Boolean).join(' ');
+
   await ctx.reply('🧪 در حال شبیه‌سازی یک خطای تستی...');
 
   await reportError({
@@ -17,7 +19,9 @@ export async function triggerAdminTestError(ctx) {
     error: new Error('Simulated test error triggered by admin'),
     severity: ErrorSeverity.ERROR,
     meta: {
-      triggered_by: senderId,
+      telegram_id: senderId,
+      username: ctx.from?.username || undefined,
+      full_name: fullName || undefined,
       environment: process.env.NODE_ENV || 'development',
     },
   });
