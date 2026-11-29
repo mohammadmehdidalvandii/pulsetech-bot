@@ -5,9 +5,19 @@ import { logEvent } from '../repositories/event.repo.js';
 import { deliverNewsletterToUser } from './delivery.service.js';
 
 const NO_NEWS_MESSAGE = '📰 امروز خبر جدیدی تا این لحظه منتشر نشد.';
+const BATCH_SIZE = 10;
+const BATCH_DELAY_MS = 1000;
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function chunkArray(items, size) {
+  const chunks = [];
+  for (let i = 0; i < items.length; i += size) {
+    chunks.push(items.slice(i, i + size));
+  }
+  return chunks;
 }
 
 function isBlockedError(err) {
@@ -30,6 +40,7 @@ export async function broadcastNewsletter(bot, newsletterId) {
   await logEvent('broadcast_started', {
     newsletter_id: newsletter.id,
     target_users: activeUsers.length,
+    batch_size: BATCH_SIZE,
   });
 
   const stats = {
@@ -42,17 +53,34 @@ export async function broadcastNewsletter(bot, newsletterId) {
     failed_deliveries: 0,
     retry_scheduled: 0,
     blocked_subscribers: 0,
+    skipped_duplicates: 0,
   };
 
-  for (const user of activeUsers) {
-    const { outcome } = await deliverNewsletterToUser(bot, user, newsletter);
+  const userBatches = chunkArray(activeUsers, BATCH_SIZE);
 
-    if (outcome === 'sent') stats.successful_deliveries++;
-    else if (outcome === 'blocked') stats.blocked_subscribers++;
-    else if (outcome === 'pending') stats.retry_scheduled++;
-    else if (outcome === 'failed') stats.failed_deliveries++;
+  for (let i = 0; i < userBatches.length; i++) {
+    const batch = userBatches[i];
 
-    await sleep(150);
+    const results = await Promise.allSettled(
+      batch.map((user) => deliverNewsletterToUser(bot, user, newsletter))
+    );
+
+    for (const res of results) {
+      if (res.status === 'fulfilled') {
+        const { outcome } = res.value;
+        if (outcome === 'sent') stats.successful_deliveries++;
+        else if (outcome === 'blocked') stats.blocked_subscribers++;
+        else if (outcome === 'pending') stats.retry_scheduled++;
+        else if (outcome === 'skipped_duplicate') stats.skipped_duplicates++;
+        else if (outcome === 'failed') stats.failed_deliveries++;
+      } else {
+        stats.failed_deliveries++;
+      }
+    }
+
+    if (i < userBatches.length - 1) {
+      await sleep(BATCH_DELAY_MS);
+    }
   }
 
   const summaryRes = await query(`
@@ -74,28 +102,47 @@ export async function broadcastNewsletter(bot, newsletterId) {
 
 export async function broadcastNoNews(bot) {
   const activeUsers = await userRepo.findAllActive();
+  const userBatches = chunkArray(activeUsers, BATCH_SIZE);
 
   let sentCount = 0;
   let blockedCount = 0;
   let failedCount = 0;
 
-  for (const user of activeUsers) {
-    try {
-      await bot.api.sendMessage(user.telegram_id, NO_NEWS_MESSAGE);
-      sentCount++;
-    } catch (err) {
-      if (isBlockedError(err)) {
-        await userRepo.updateStatus(user.id, 'blocked');
-        blockedCount++;
-        await logEvent('user_blocked', {
-          user_id: user.id,
-          telegram_id: user.telegram_id,
-        });
+  for (let i = 0; i < userBatches.length; i++) {
+    const batch = userBatches[i];
+
+    const results = await Promise.allSettled(
+      batch.map(async (user) => {
+        try {
+          await bot.api.sendMessage(user.telegram_id, NO_NEWS_MESSAGE);
+          return 'sent';
+        } catch (err) {
+          if (isBlockedError(err)) {
+            await userRepo.updateStatus(user.id, 'blocked');
+            await logEvent('user_blocked', {
+              user_id: user.id,
+              telegram_id: user.telegram_id,
+            });
+            return 'blocked';
+          }
+          return 'failed';
+        }
+      })
+    );
+
+    for (const res of results) {
+      if (res.status === 'fulfilled') {
+        if (res.value === 'sent') sentCount++;
+        else if (res.value === 'blocked') blockedCount++;
+        else failedCount++;
       } else {
         failedCount++;
       }
     }
-    await sleep(150);
+
+    if (i < userBatches.length - 1) {
+      await sleep(BATCH_DELAY_MS);
+    }
   }
 
   const result = {

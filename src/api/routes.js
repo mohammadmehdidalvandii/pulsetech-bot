@@ -1,6 +1,8 @@
 import { broadcastNewsletter, broadcastNoNews } from '../services/broadcast.service.js';
 import { reportError, ErrorSeverity } from '../services/error.service.js';
 
+let activeBroadcastNewsletterId = null;
+
 function sendJson(res, statusCode, payload) {
   res.writeHead(statusCode, { 'Content-Type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(payload));
@@ -43,6 +45,15 @@ export async function handleRequest(req, res, bot) {
         return sendJson(res, 400, { error: 'newsletter_id is required and must be a number' });
       }
 
+      if (activeBroadcastNewsletterId !== null) {
+        return sendJson(res, 409, {
+          success: false,
+          error: `Broadcast for newsletter #${activeBroadcastNewsletterId} is already in progress`,
+        });
+      }
+
+      activeBroadcastNewsletterId = newsletterId;
+
       sendJson(res, 202, {
         success: true,
         accepted: true,
@@ -62,6 +73,9 @@ export async function handleRequest(req, res, bot) {
             severity: ErrorSeverity.CRITICAL,
             metadata: { newsletterId },
           });
+        })
+        .finally(() => {
+          activeBroadcastNewsletterId = null;
         });
 
       return;

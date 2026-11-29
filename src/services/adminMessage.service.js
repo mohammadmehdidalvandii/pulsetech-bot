@@ -1,8 +1,19 @@
 import * as userRepo from '../repositories/user.repo.js';
 import { logEvent } from '../repositories/event.repo.js';
 
+const BATCH_SIZE = 10;
+const BATCH_DELAY_MS = 1000;
+
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function chunkArray(items, size) {
+  const chunks = [];
+  for (let i = 0; i < items.length; i += size) {
+    chunks.push(items.slice(i, i + size));
+  }
+  return chunks;
 }
 
 function isBlockedError(err) {
@@ -19,34 +30,54 @@ function isBlockedError(err) {
  */
 export async function broadcastAdminMessage(bot, text, adminId) {
   const activeUsers = await userRepo.findAllActive();
+  const userBatches = chunkArray(activeUsers, BATCH_SIZE);
 
   await logEvent('admin_broadcast_started', {
     admin_id: String(adminId),
     target_count: activeUsers.length,
+    batch_size: BATCH_SIZE,
   });
 
   let sent = 0;
   let blocked = 0;
   let failed = 0;
 
-  for (const user of activeUsers) {
-    try {
-      await bot.api.sendMessage(user.telegram_id, text);
-      sent++;
-    } catch (err) {
-      if (isBlockedError(err)) {
-        await userRepo.updateStatus(user.id, 'blocked');
-        blocked++;
-        await logEvent('user_blocked', {
-          user_id: user.id,
-          telegram_id: user.telegram_id,
-          source: 'admin_broadcast',
-        });
+  for (let i = 0; i < userBatches.length; i++) {
+    const batch = userBatches[i];
+
+    const results = await Promise.allSettled(
+      batch.map(async (user) => {
+        try {
+          await bot.api.sendMessage(user.telegram_id, text);
+          return 'sent';
+        } catch (err) {
+          if (isBlockedError(err)) {
+            await userRepo.updateStatus(user.id, 'blocked');
+            await logEvent('user_blocked', {
+              user_id: user.id,
+              telegram_id: user.telegram_id,
+              source: 'admin_broadcast',
+            });
+            return 'blocked';
+          }
+          return 'failed';
+        }
+      })
+    );
+
+    for (const res of results) {
+      if (res.status === 'fulfilled') {
+        if (res.value === 'sent') sent++;
+        else if (res.value === 'blocked') blocked++;
+        else failed++;
       } else {
         failed++;
       }
     }
-    await sleep(150);
+
+    if (i < userBatches.length - 1) {
+      await sleep(BATCH_DELAY_MS);
+    }
   }
 
   const stats = {
