@@ -1,8 +1,20 @@
+import { HttpError } from 'grammy';
 import * as userRepo from '../repositories/user.repo.js';
 import * as deliveryRepo from '../repositories/delivery.repo.js';
 import { logEvent } from '../repositories/event.repo.js';
 import { buildTelegramMessages } from './splitter.service.js';
 import { reportError, ErrorSeverity } from './error.service.js';
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isNetworkError(err) {
+  return (
+    err instanceof HttpError ||
+    String(err?.message || '').includes('Network request for')
+  );
+}
 
 function isBlockedError(err) {
   const description = err?.description || err?.message || '';
@@ -11,6 +23,23 @@ function isBlockedError(err) {
     description.includes('bot was blocked by the user') ||
     description.includes('user is deactivated')
   );
+}
+
+async function sendChunkWithRetry(bot, chatId, text, maxRetries = 2) {
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    try {
+      return await bot.api.sendMessage(chatId, text, {
+        parse_mode: 'HTML',
+        link_preview_options: { is_disabled: true },
+      });
+    } catch (err) {
+      if (isNetworkError(err) && attempt < maxRetries) {
+        await sleep(1200 * attempt);
+        continue;
+      }
+      throw err;
+    }
+  }
 }
 
 export async function deliverNewsletterToUser(bot, user, newsletter) {
@@ -27,11 +56,9 @@ export async function deliverNewsletterToUser(bot, user, newsletter) {
   const currentAttempt = record.attempts + 1;
 
   try {
-    for (const text of messages) {
-      await bot.api.sendMessage(user.telegram_id, text, {
-        parse_mode: 'HTML',
-        link_preview_options: { is_disabled: true },
-      });
+    for (let i = 0; i < messages.length; i++) {
+      if (i > 0) await sleep(400);
+      await sendChunkWithRetry(bot, user.telegram_id, messages[i]);
     }
 
     await deliveryRepo.markAsSent(record.id, currentAttempt);

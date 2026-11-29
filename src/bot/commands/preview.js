@@ -1,7 +1,12 @@
+import { HttpError } from 'grammy';
 import { env } from '../../config/env.js';
 import * as newsletterRepo from '../../repositories/newsletter.repo.js';
 import { buildTelegramMessages } from '../../services/splitter.service.js';
 import { reportError, ErrorSeverity } from '../../services/error.service.js';
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 function isAdmin(ctx) {
   const senderId = String(ctx.from?.id || '');
@@ -45,19 +50,24 @@ export function registerPreviewCommand(bot) {
         { parse_mode: 'HTML' }
       );
 
-      for (const text of messages) {
-        await ctx.reply(text, {
+      for (let i = 0; i < messages.length; i++) {
+        if (i > 0) await sleep(500);
+        await ctx.reply(messages[i], {
           parse_mode: 'HTML',
           link_preview_options: { is_disabled: true },
         });
       }
     } catch (err) {
+      const isNetworkError =
+        err instanceof HttpError ||
+        String(err?.message || '').includes('Network request for');
+
       await reportError({
         context: 'telegram.command.preview',
         error: err,
-        severity: ErrorSeverity.ERROR,
+        severity: isNetworkError ? ErrorSeverity.WARN : ErrorSeverity.ERROR,
       });
-      await ctx.reply('❌ خطا در ساخت پیش‌نمایش خبرنامه.');
+      await ctx.reply('⚠️ اختلال موقت شبکه هنگام ارسال پیش‌نمایش رخ داد. دوباره امتحان کن.');
     }
   });
 }
