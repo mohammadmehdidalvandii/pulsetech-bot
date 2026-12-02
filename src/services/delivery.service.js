@@ -1,19 +1,19 @@
-import { HttpError } from 'grammy';
 import * as userRepo from '../repositories/user.repo.js';
 import * as deliveryRepo from '../repositories/delivery.repo.js';
 import { logEvent } from '../repositories/event.repo.js';
 import { buildTelegramMessages } from './splitter.service.js';
 import { reportError, ErrorSeverity } from './error.service.js';
 import { sleep } from '../utils/time.js';
-import {isNetworkError , isBlockedError } from '../utils/telegramErrors.js'
+import { isNetworkError, isBlockedError } from '../utils/telegramErrors.js';
+import { buildUserKeyboard } from '../bot/keyboards/user.keyboard.js';
 
-
-async function sendChunkWithRetry(bot, chatId, text, maxRetries = 2) {
+async function sendChunkWithRetry(bot, chatId, text, isLastChunk = false, maxRetries = 2) {
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
       return await bot.api.sendMessage(chatId, text, {
         parse_mode: 'HTML',
         link_preview_options: { is_disabled: true },
+        ...(isLastChunk ? { reply_markup: buildUserKeyboard(true) } : {}),
       });
     } catch (err) {
       if (isNetworkError(err) && attempt < maxRetries) {
@@ -41,7 +41,8 @@ export async function deliverNewsletterToUser(bot, user, newsletter) {
   try {
     for (let i = 0; i < messages.length; i++) {
       if (i > 0) await sleep(400);
-      await sendChunkWithRetry(bot, user.telegram_id, messages[i]);
+      const isLastChunk = i === messages.length - 1;
+      await sendChunkWithRetry(bot, user.telegram_id, messages[i], isLastChunk);
     }
 
     await deliveryRepo.markAsSent(record.id, currentAttempt);

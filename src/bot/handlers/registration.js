@@ -4,6 +4,7 @@ import * as newsletterRepo from '../../repositories/newsletter.repo.js';
 import { logEvent } from '../../repositories/event.repo.js';
 import { deliverNewsletterToUser } from '../../services/delivery.service.js';
 import { MESSAGES, getConsentMessage } from '../messages.js';
+import { buildUserKeyboard } from '../keyboards/user.keyboard.js';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -27,7 +28,14 @@ export function registerRegistrationHandler(bot, pendingRegistrations) {
     }
 
     const state = pendingRegistrations.get(telegramId);
+
     if (!state || state.step !== 'AWAITING_EMAIL') {
+      const existingUser = await userRepo.findByTelegramId(telegramId).catch(() => null);
+      if (existingUser) {
+        return ctx.reply('لطفاً از دکمه‌های منوی پایین صفحه استفاده کنید 👇', {
+          reply_markup: buildUserKeyboard(existingUser.status === 'active'),
+        });
+      }
       return next();
     }
 
@@ -97,11 +105,17 @@ export function registerRegistrationHandler(bot, pendingRegistrations) {
       const latestNewsletter = await newsletterRepo.findLatest();
 
       if (!latestNewsletter) {
-        await ctx.reply(MESSAGES.REGISTRATION_SUCCESS_NO_NEWS, { parse_mode: 'HTML' });
+        await ctx.reply(MESSAGES.REGISTRATION_SUCCESS_NO_NEWS, {
+          parse_mode: 'HTML',
+          reply_markup: buildUserKeyboard(true),
+        });
         return;
       }
 
-      await ctx.reply(MESSAGES.REGISTRATION_SUCCESS_WITH_NEWS, { parse_mode: 'HTML' });
+      await ctx.reply(MESSAGES.REGISTRATION_SUCCESS_WITH_NEWS, {
+        parse_mode: 'HTML',
+        reply_markup: buildUserKeyboard(true),
+      });
       await deliverNewsletterToUser(bot, newUser, latestNewsletter);
     } catch (err) {
       console.error('❌ Error completing registration:', err.message);
@@ -116,6 +130,9 @@ export function registerRegistrationHandler(bot, pendingRegistrations) {
 
     await safeAnswerCallback(ctx, { text: 'ثبت‌نام لغو شد.' });
     await ctx.editMessageReplyMarkup({ reply_markup: undefined }).catch(() => {});
-    return ctx.reply(MESSAGES.CONSENT_DECLINED, { parse_mode: 'HTML' });
+    return ctx.reply(MESSAGES.CONSENT_DECLINED, {
+      parse_mode: 'HTML',
+      reply_markup: { remove_keyboard: true },
+    });
   });
 }

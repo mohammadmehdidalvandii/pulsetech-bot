@@ -27,5 +27,4 @@ export function registerStatusCommand(bot) {
   }
 
   bot.command('status', handleStatus);
-  bot.hears(USER_BUTTONS.STATUS, handleStatus);
 }

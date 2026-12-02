@@ -26,5 +26,4 @@ export function registerLatestNewsCommand(bot) {
   }
 
   bot.command('latest', handleLatestNews);
-  bot.hears(USER_BUTTONS.LATEST_NEWS, handleLatestNews);
 }

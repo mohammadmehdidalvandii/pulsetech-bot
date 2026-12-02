@@ -17,9 +17,6 @@ async function bootstrap() {
 
 const publicCommands = [
     { command: 'start', description: '🚀 ثبت‌نام یا فعال‌سازی مجدد اشتراک' },
-    { command: 'status', description: '📋 مشاهده وضعیت اشتراک' },
-    { command: 'stop', description: '🔕 توقف دریافت خبرنامه' },
-    { command: 'help', description: '❓ راهنمای استفاده از ربات' },
   ];
 
   await bot.api.setMyCommands(publicCommands);
@@ -29,10 +26,6 @@ const publicCommands = [
       [
         ...publicCommands,
         { command: 'admin', description: '🛠 باز کردن پنل کیبورد مدیریت' },
-        { command: 'stats', description: '📊 آمار کاربران و سلامت سیستم' },
-        { command: 'preview', description: '👀 پیش‌نمایش خبرنامه (مثال: /preview 8)' },
-        { command: 'broadcast', description: '📢 ارسال اطلاعیه همگانی' },
-        { command: 'testerror', description: '🧪 تست سیستم گزارش خطا' },
       ],
       {
         scope: {

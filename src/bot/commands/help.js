@@ -13,5 +13,4 @@ export function registerHelpCommand(bot) {
   }
 
   bot.command('help', handleHelp);
-  bot.hears(USER_BUTTONS.HELP, handleHelp);
 }
