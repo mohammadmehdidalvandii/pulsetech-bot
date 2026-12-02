@@ -13,6 +13,7 @@ import { registerStatsCommand } from './commands/stats.js';
 import { registerPreviewCommand } from './commands/preview.js';
 import { registerAdminPanel } from './commands/admin.js';
 import { registerRegistrationHandler } from './handlers/registration.js';
+import { registerLatestNewsCommand } from './commands/latestNews.js';
 
 function extractUserMeta(ctx) {
   const from = ctx?.from;
@@ -60,6 +61,7 @@ export function createBot() {
   registerStopCommand(bot, pendingRegistrations);
   registerStatusCommand(bot);
   registerHelpCommand(bot);
+  registerLatestNewsCommand(bot)
   registerTestErrorCommand(bot);
   registerBroadcastCommand(bot);
   registerStatsCommand(bot);

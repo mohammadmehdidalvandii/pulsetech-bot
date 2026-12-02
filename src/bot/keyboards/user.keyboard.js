@@ -1,0 +1,27 @@
+import {Keyboard} from 'grammy';
+
+export const USER_BUTTONS = {
+    STATUS: '📊 وضعیت اشتراک',
+    LATEST_NEWS: '📰 آخرین خبرنامه',
+    STOP: '🔕 لغو اشتراک',
+    START_AGAIN: '🔔 فعال‌سازی مجدد',
+    HELP: '📌 راهنما',   
+}
+
+export function buildUserKeyboard (isActive = true){
+    const kb = new Keyboard()
+    .text(USER_BUTTONS.STATUS)
+    .text(USER_BUTTONS.LATEST_NEWS)
+    .row();
+
+    if(isActive){
+        kb.text(USER_BUTTONS.STOP)
+    } else{
+        kb.text(USER_BUTTONS.START_AGAIN)
+    }
+
+    return kb
+    .text(USER_BUTTONS.HELP)
+    .resized()
+    .persistent();
+}

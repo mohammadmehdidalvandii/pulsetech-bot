@@ -44,4 +44,12 @@ export function registerAdminPanel(bot) {
       reply_markup: { remove_keyboard: true },
     });
   });
+
+  bot.hears(ADMIN_BUTTONS.SWITCH_TO_USER, async (ctx) => {
+  if (!isAdmin(ctx)) return;
+  const user = await userRepo.findByTelegramId(ctx.from.id).catch(() => null);
+  await ctx.reply('👤 منوی کاربر فعال شد. برای بازگشت به پنل مدیریت /admin را بزنید.', {
+    reply_markup: buildUserKeyboard(user ? user.status === 'active' : true),
+  });
+});
 }
