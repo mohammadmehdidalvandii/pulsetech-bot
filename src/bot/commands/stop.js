@@ -42,5 +42,5 @@ export function registerStopCommand(bot, pendingRegistrations) {
     }
   }
 
-  bot.command('stop', handleStop);
+  bot.hears('stop', handleStop);
 }

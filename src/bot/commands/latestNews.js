@@ -25,5 +25,5 @@ export function registerLatestNewsCommand(bot) {
     await deliverNewsletterToUser(bot, user, latestNewsletter);
   }
 
-  bot.command('latest', handleLatestNews);
+  bot.hears('latest', handleLatestNews);
 }

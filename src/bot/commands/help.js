@@ -12,5 +12,5 @@ export function registerHelpCommand(bot) {
     });
   }
 
-  bot.command('help', handleHelp);
+  bot.hears('help', handleHelp);
 }
