@@ -3,31 +3,14 @@ import * as userRepo from '../repositories/user.repo.js';
 import * as newsletterRepo from '../repositories/newsletter.repo.js';
 import { logEvent } from '../repositories/event.repo.js';
 import { deliverNewsletterToUser } from './delivery.service.js';
+import { sleep } from '../utils/time.js';
+import {isBlockedError } from '../utils/telegramErrors.js'
+import {chunkArray} from '../utils/array.js'
 
 const NO_NEWS_MESSAGE = '📰 امروز خبر جدیدی تا این لحظه منتشر نشد.';
 const BATCH_SIZE = 10;
 const BATCH_DELAY_MS = 1000;
 
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function chunkArray(items, size) {
-  const chunks = [];
-  for (let i = 0; i < items.length; i += size) {
-    chunks.push(items.slice(i, i + size));
-  }
-  return chunks;
-}
-
-function isBlockedError(err) {
-  const description = err?.description || err?.message || '';
-  return (
-    err?.error_code === 403 ||
-    description.includes('bot was blocked by the user') ||
-    description.includes('user is deactivated')
-  );
-}
 
 export async function broadcastNewsletter(bot, newsletterId) {
   const newsletter = await newsletterRepo.findById(newsletterId);

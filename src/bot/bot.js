@@ -1,7 +1,8 @@
-import { Bot, HttpError } from 'grammy';
+import { Bot } from 'grammy';
 import { HttpsProxyAgent } from 'https-proxy-agent';
 import { env } from '../config/env.js';
 import { reportError, ErrorSeverity } from '../services/error.service.js';
+import { isNetworkError } from '../utils/telegramErrors.js';
 import { registerStartCommand } from './commands/start.js';
 import { registerStopCommand } from './commands/stop.js';
 import { registerStatusCommand } from './commands/status.js';
@@ -45,14 +46,11 @@ export function createBot() {
       await next();
     } catch (err) {
       const innerError = err?.error || err;
-      const isNetworkError =
-        innerError instanceof HttpError ||
-        String(innerError?.message || '').includes('Network request for');
 
       await reportError({
         context: 'telegram.middleware',
         error: innerError,
-        severity: isNetworkError ? ErrorSeverity.WARN : ErrorSeverity.ERROR,
+        severity: isNetworkError(innerError) ? ErrorSeverity.WARN : ErrorSeverity.ERROR,
         meta: extractUserMeta(ctx),
       });
     }
@@ -71,14 +69,11 @@ export function createBot() {
 
   bot.catch(async (err) => {
     const innerError = err.error || err;
-    const isNetworkError =
-      innerError instanceof HttpError ||
-      String(innerError?.message || '').includes('Network request for');
 
     await reportError({
       context: 'telegram.bot.catch',
       error: innerError,
-      severity: isNetworkError ? ErrorSeverity.WARN : ErrorSeverity.ERROR,
+      severity: isNetworkError(innerError) ? ErrorSeverity.WARN : ErrorSeverity.ERROR,
       meta: extractUserMeta(err.ctx),
     });
   });
