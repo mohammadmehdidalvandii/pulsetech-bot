@@ -3,6 +3,7 @@ import { HttpsProxyAgent } from 'https-proxy-agent';
 import { env } from '../config/env.js';
 import { reportError, ErrorSeverity } from '../services/error.service.js';
 import { isNetworkError } from '../utils/telegramErrors.js';
+
 import { registerStartCommand } from './commands/start.js';
 import { registerStopCommand } from './commands/stop.js';
 import { registerStatusCommand } from './commands/status.js';
@@ -12,12 +13,16 @@ import { registerBroadcastCommand } from './commands/broadcast.js';
 import { registerStatsCommand } from './commands/stats.js';
 import { registerPreviewCommand } from './commands/preview.js';
 import { registerAdminPanel } from './commands/admin.js';
-import { registerRegistrationHandler } from './handlers/registration.js';
 import { registerLatestNewsCommand } from './commands/latestNews.js';
+
+import { registerRegistrationHandler } from './handlers/registration.js';
+import { registerContactHandler } from './handlers/contact.js';
 
 function extractUserMeta(ctx) {
   const from = ctx?.from;
-  const fullName = [from?.first_name, from?.last_name].filter(Boolean).join(' ');
+  const fullName = [from?.first_name, from?.last_name]
+    .filter(Boolean)
+    .join(' ');
 
   return {
     update_id: ctx?.update?.update_id,
@@ -37,10 +42,15 @@ export function createBot() {
     client: {
       apiRoot: env.telegramApiRoot,
       timeoutSeconds: 30,
-      ...(proxyAgent ? { baseFetchConfig: { agent: proxyAgent } } : {}),
+      ...(proxyAgent
+        ? { baseFetchConfig: { agent: proxyAgent } }
+        : {}),
     },
   });
+
   const pendingRegistrations = new Map();
+  const contactStates = new Map();
+  const adminReplyStates = new Map();
 
   bot.use(async (ctx, next) => {
     try {
@@ -51,7 +61,9 @@ export function createBot() {
       await reportError({
         context: 'telegram.middleware',
         error: innerError,
-        severity: isNetworkError(innerError) ? ErrorSeverity.WARN : ErrorSeverity.ERROR,
+        severity: isNetworkError(innerError)
+          ? ErrorSeverity.WARN
+          : ErrorSeverity.ERROR,
         meta: extractUserMeta(ctx),
       });
     }
@@ -61,12 +73,14 @@ export function createBot() {
   registerStopCommand(bot, pendingRegistrations);
   registerStatusCommand(bot);
   registerHelpCommand(bot);
-  registerLatestNewsCommand(bot)
+  registerLatestNewsCommand(bot);
   registerTestErrorCommand(bot);
   registerBroadcastCommand(bot);
   registerStatsCommand(bot);
   registerPreviewCommand(bot);
   registerAdminPanel(bot);
+
+  registerContactHandler(bot, contactStates, adminReplyStates);
   registerRegistrationHandler(bot, pendingRegistrations);
 
   bot.catch(async (err) => {
@@ -75,7 +89,9 @@ export function createBot() {
     await reportError({
       context: 'telegram.bot.catch',
       error: innerError,
-      severity: isNetworkError(innerError) ? ErrorSeverity.WARN : ErrorSeverity.ERROR,
+      severity: isNetworkError(innerError)
+        ? ErrorSeverity.WARN
+        : ErrorSeverity.ERROR,
       meta: extractUserMeta(err.ctx),
     });
   });

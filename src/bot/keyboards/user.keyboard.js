@@ -5,7 +5,8 @@ export const USER_BUTTONS = {
     LATEST_NEWS: '📰 آخرین خبرنامه',
     STOP: '🔕 لغو اشتراک',
     START_AGAIN: '🔔 فعال‌سازی مجدد',
-    HELP: '📌 راهنما',   
+    HELP: '📌 راهنما',
+    CONTACT_ADMIN: '🎧 پشتیبانی',   
 }
 
 export function buildUserKeyboard (isActive = true){
@@ -22,6 +23,7 @@ export function buildUserKeyboard (isActive = true){
 
     return kb
     .text(USER_BUTTONS.HELP)
+    .text(USER_BUTTONS.CONTACT_ADMIN)
     .resized()
     .persistent();
 }

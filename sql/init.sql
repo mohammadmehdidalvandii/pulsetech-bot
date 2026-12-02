@@ -42,3 +42,21 @@ CREATE TABLE IF NOT EXISTS system_events (
   payload JSONB,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+
+
+CREATE TABLE IF NOT EXISTS support_messages (
+  id SERIAL PRIMARY KEY,
+  user_id INT NOT NULL
+    REFERENCES users(id) ON DELETE CASCADE,
+  message TEXT NOT NULL,
+  admin_reply TEXT,
+  status VARCHAR(20) NOT NULL DEFAULT 'open'
+    CHECK (status IN ('open', 'answered')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  answered_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_support_messages_user
+  ON support_messages(user_id);
+CREATE INDEX IF NOT EXISTS idx_support_messages_status
+  ON support_messages(status, created_at DESC);
