@@ -22,6 +22,23 @@ export async function createPendingIfNotExists(userId, newsletterId) {
   return { record: existing.rows[0], alreadyExists: true };
 }
 
+export async function resetDeliveryForManualSend(userId, newsletterId) {
+  const { rows } = await query(
+    `INSERT INTO deliveries (user_id, newsletter_id, status, attempts)
+     VALUES ($1, $2, 'pending', 0)
+     ON CONFLICT (user_id, newsletter_id)
+     DO UPDATE SET
+       status = 'pending',
+       attempts = 0,
+       next_retry_at = NULL,
+       last_error = NULL
+     RETURNING id, user_id, newsletter_id, status, attempts`,
+    [userId, newsletterId]
+  );
+
+  return rows[0];
+}
+
 export async function markAsSent(deliveryId, attempts) {
   await query(
     `UPDATE deliveries

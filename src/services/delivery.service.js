@@ -25,14 +25,30 @@ async function sendChunkWithRetry(bot, chatId, text, isLastChunk = false, maxRet
   }
 }
 
-export async function deliverNewsletterToUser(bot, user, newsletter) {
-  const { record, alreadyExists } = await deliveryRepo.createPendingIfNotExists(
-    user.id,
-    newsletter.id
-  );
+export async function deliverNewsletterToUser(
+  bot,
+  user,
+  newsletter,
+  { force = false } = {}
+) {
+  let record;
 
-  if (alreadyExists && record.status === 'sent') {
-    return { outcome: 'skipped_duplicate' };
+  if (force) {
+    record = await deliveryRepo.resetDeliveryForManualSend(
+      user.id,
+      newsletter.id
+    );
+  } else {
+    const result = await deliveryRepo.createPendingIfNotExists(
+      user.id,
+      newsletter.id
+    );
+
+    record = result.record;
+
+    if (result.alreadyExists && record.status === 'sent') {
+      return { outcome: 'skipped_duplicate' };
+    }
   }
 
   const messages = buildTelegramMessages(newsletter);
@@ -41,22 +57,39 @@ export async function deliverNewsletterToUser(bot, user, newsletter) {
   try {
     for (let i = 0; i < messages.length; i++) {
       if (i > 0) await sleep(400);
+
       const isLastChunk = i === messages.length - 1;
-      await sendChunkWithRetry(bot, user.telegram_id, messages[i], isLastChunk);
+
+      await sendChunkWithRetry(
+        bot,
+        user.telegram_id,
+        messages[i],
+        isLastChunk
+      );
     }
 
     await deliveryRepo.markAsSent(record.id, currentAttempt);
+
     return { outcome: 'sent' };
+
   } catch (err) {
-    const errorMessage = err?.description || err?.message || 'Unknown Telegram error';
+    const errorMessage =
+      err?.description || err?.message || 'Unknown Telegram error';
 
     if (isBlockedError(err)) {
       await userRepo.updateStatus(user.id, 'blocked');
-      await deliveryRepo.scheduleRetryOrFail(record.id, 99, 'User blocked the bot');
+
+      await deliveryRepo.scheduleRetryOrFail(
+        record.id,
+        99,
+        'User blocked the bot'
+      );
+
       await logEvent('user_blocked', {
         user_id: user.id,
         telegram_id: user.telegram_id,
       });
+
       return { outcome: 'blocked' };
     }
 
@@ -69,9 +102,13 @@ export async function deliverNewsletterToUser(bot, user, newsletter) {
     const isFinalFailure = retryResult.status !== 'pending';
 
     await reportError({
-      context: isFinalFailure ? 'delivery.final_failed' : 'delivery.retry_scheduled',
+      context: isFinalFailure
+        ? 'delivery.final_failed'
+        : 'delivery.retry_scheduled',
       error: err,
-      severity: isFinalFailure ? ErrorSeverity.ERROR : ErrorSeverity.WARN,
+      severity: isFinalFailure
+        ? ErrorSeverity.ERROR
+        : ErrorSeverity.WARN,
       notifyAdmin: isFinalFailure,
       meta: {
         user_id: user.id,
