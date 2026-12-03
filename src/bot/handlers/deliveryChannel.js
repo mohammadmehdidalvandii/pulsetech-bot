@@ -1,6 +1,6 @@
 import { InlineKeyboard } from 'grammy';
 import { findByTelegramId, updateDeliveryChannel } from '../../repositories/user.repo.js';
-import { USER_BUTTONS } from '../keyboards/user.keyboard.js'; 
+import { USER_BUTTONS } from '../keyboards/user.keyboard.js';
 
 const CHANNEL_LABELS = {
   telegram: '📱 فقط تلگرام',
@@ -27,6 +27,32 @@ function buildChannelMessage(user) {
     `ایمیل ثبت‌شده: <code>${user.email}</code>\n` +
     `وضعیت فعلی: <b>${currentLabel}</b>\n\n` +
     `از گزینه‌های زیر انتخاب کنید خبرنامه روزانه برایتان کجا ارسال شود:`
+  );
+}
+
+function buildChannelConfirmationText(user) {
+  const channel = user.delivery_channel;
+
+  if (channel === 'telegram') {
+    return (
+      `✅ <b>کانال دریافت خبرنامه تغییر کرد</b>\n\n` +
+      `وضعیت فعلی: <b>📱 فقط تلگرام</b>\n` +
+      `از این پس خبرنامه روزانه فقط در همین چت تلگرام برایتان ارسال می‌شود.`
+    );
+  }
+
+  if (channel === 'email') {
+    return (
+      `✅ <b>کانال دریافت خبرنامه تغییر کرد</b>\n\n` +
+      `وضعیت فعلی: <b>📧 فقط ایمیل</b>\n` +
+      `از این پس خبرنامه روزانه فقط به ایمیل <code>${user.email}</code> ارسال می‌شود.`
+    );
+  }
+
+  return (
+    `✅ <b>کانال دریافت خبرنامه تغییر کرد</b>\n\n` +
+    `وضعیت فعلی: <b>📱📧 هر دو (تلگرام + ایمیل)</b>\n` +
+    `از این پس خبرنامه روزانه هم در تلگرام و هم به ایمیل <code>${user.email}</code> ارسال می‌شود.`
   );
 }
 
@@ -78,6 +104,10 @@ export function registerDeliveryChannelHandler(bot) {
 
     await ctx.answerCallbackQuery({
       text: `✅ روی «${CHANNEL_LABELS[updatedUser.delivery_channel]}» تنظیم شد`,
+    });
+
+    await ctx.reply(buildChannelConfirmationText(updatedUser), {
+      parse_mode: 'HTML',
     });
   });
 }
