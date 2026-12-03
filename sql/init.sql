@@ -4,6 +4,8 @@ CREATE TABLE IF NOT EXISTS users (
   username VARCHAR(255),
   email VARCHAR(255) UNIQUE NOT NULL,
   status VARCHAR(32) NOT NULL DEFAULT 'active',
+  delivery_channel VARCHAR(20) NOT NULL DEFAULT 'telegram'
+    CHECK (delivery_channel IN ('telegram', 'email', 'both')),
   consent_given BOOLEAN NOT NULL DEFAULT TRUE,
   consent_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -24,6 +26,8 @@ CREATE TABLE IF NOT EXISTS deliveries (
   id SERIAL PRIMARY KEY,
   user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   newsletter_id INT NOT NULL REFERENCES newsletters(id) ON DELETE CASCADE,
+  channel VARCHAR(20) NOT NULL DEFAULT 'telegram'
+    CHECK (channel IN ('telegram', 'email')),
   status VARCHAR(32) NOT NULL DEFAULT 'pending',
   retry_count INT NOT NULL DEFAULT 0,
   next_retry_at TIMESTAMPTZ,
@@ -31,10 +35,11 @@ CREATE TABLE IF NOT EXISTS deliveries (
   sent_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  UNIQUE (user_id, newsletter_id)
+  UNIQUE (user_id, newsletter_id, channel)
 );
 
 CREATE INDEX IF NOT EXISTS idx_deliveries_retry ON deliveries(status, next_retry_at);
+CREATE INDEX IF NOT EXISTS idx_deliveries_channel_status ON deliveries(channel, status, next_retry_at);
 
 CREATE TABLE IF NOT EXISTS system_events (
   id SERIAL PRIMARY KEY,
@@ -42,8 +47,6 @@ CREATE TABLE IF NOT EXISTS system_events (
   payload JSONB,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-
-
 
 CREATE TABLE IF NOT EXISTS support_messages (
   id SERIAL PRIMARY KEY,

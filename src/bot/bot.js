@@ -17,6 +17,7 @@ import { registerLatestNewsCommand } from './commands/latestNews.js';
 
 import { registerRegistrationHandler } from './handlers/registration.js';
 import { registerContactHandler } from './handlers/contact.js';
+import { registerDeliveryChannelHandler } from './handlers/deliveryChannel.js';
 
 function extractUserMeta(ctx) {
   const from = ctx?.from;
@@ -80,6 +81,7 @@ export function createBot() {
   registerPreviewCommand(bot);
   registerAdminPanel(bot);
 
+  registerDeliveryChannelHandler(bot);
   registerContactHandler(bot, contactStates, adminReplyStates);
   registerRegistrationHandler(bot, pendingRegistrations);
 
