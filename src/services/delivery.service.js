@@ -31,17 +31,25 @@ export async function deliverNewsletterToUser(
   newsletter,
   { force = false } = {}
 ) {
+  const preferredChannel = user.delivery_channel || 'telegram';
+
+  if (!force && preferredChannel === 'email') {
+    return { outcome: 'skipped_channel' };
+  }
+
   let record;
 
   if (force) {
     record = await deliveryRepo.resetDeliveryForManualSend(
       user.id,
-      newsletter.id
+      newsletter.id,
+      'telegram'
     );
   } else {
     const result = await deliveryRepo.createPendingIfNotExists(
       user.id,
-      newsletter.id
+      newsletter.id,
+      'telegram'
     );
 
     record = result.record;
@@ -71,7 +79,6 @@ export async function deliverNewsletterToUser(
     await deliveryRepo.markAsSent(record.id, currentAttempt);
 
     return { outcome: 'sent' };
-
   } catch (err) {
     const errorMessage =
       err?.description || err?.message || 'Unknown Telegram error';
