@@ -53,6 +53,8 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD}
       INTERNAL_API_PORT: 3000
       INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+      N8N_EMAIL_WEBHOOK_URL: ${N8N_EMAIL_WEBHOOK_URL:-}
+      N8N_EMAIL_WEBHOOK_SECRET: ${N8N_EMAIL_WEBHOOK_SECRET:-}
     networks:
       - pulsetech-internal
       - proxy
