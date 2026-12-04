@@ -3,14 +3,14 @@ import * as userRepo from '../repositories/user.repo.js';
 import * as newsletterRepo from '../repositories/newsletter.repo.js';
 import { logEvent } from '../repositories/event.repo.js';
 import { deliverNewsletterToUser } from './delivery.service.js';
+import { deliverNewsletterByEmail } from './emailDelivery.service.js';
 import { sleep } from '../utils/time.js';
-import {isBlockedError } from '../utils/telegramErrors.js'
-import {chunkArray} from '../utils/array.js'
+import { isBlockedError } from '../utils/telegramErrors.js';
+import { chunkArray } from '../utils/array.js';
 
 const NO_NEWS_MESSAGE = '📰 امروز خبر جدیدی تا این لحظه منتشر نشد.';
 const BATCH_SIZE = 10;
 const BATCH_DELAY_MS = 1000;
-
 
 export async function broadcastNewsletter(bot, newsletterId) {
   const newsletter = await newsletterRepo.findById(newsletterId);
@@ -37,6 +37,9 @@ export async function broadcastNewsletter(bot, newsletterId) {
     retry_scheduled: 0,
     blocked_subscribers: 0,
     skipped_duplicates: 0,
+    email_sent: 0,
+    email_failed: 0,
+    email_retry_scheduled: 0,
   };
 
   const userBatches = chunkArray(activeUsers, BATCH_SIZE);
@@ -45,17 +48,30 @@ export async function broadcastNewsletter(bot, newsletterId) {
     const batch = userBatches[i];
 
     const results = await Promise.allSettled(
-      batch.map((user) => deliverNewsletterToUser(bot, user, newsletter))
+      batch.map(async (user) => {
+        const [telegramRes, emailRes] = await Promise.all([
+          deliverNewsletterToUser(bot, user, newsletter),
+          deliverNewsletterByEmail(user, newsletter),
+        ]);
+        return { telegramRes, emailRes };
+      })
     );
 
     for (const res of results) {
       if (res.status === 'fulfilled') {
-        const { outcome } = res.value;
-        if (outcome === 'sent') stats.successful_deliveries++;
-        else if (outcome === 'blocked') stats.blocked_subscribers++;
-        else if (outcome === 'pending') stats.retry_scheduled++;
-        else if (outcome === 'skipped_duplicate') stats.skipped_duplicates++;
-        else if (outcome === 'failed') stats.failed_deliveries++;
+        const { telegramRes, emailRes } = res.value;
+
+        // آمار تلگرام
+        if (telegramRes.outcome === 'sent') stats.successful_deliveries++;
+        else if (telegramRes.outcome === 'blocked') stats.blocked_subscribers++;
+        else if (telegramRes.outcome === 'pending') stats.retry_scheduled++;
+        else if (telegramRes.outcome === 'skipped_duplicate') stats.skipped_duplicates++;
+        else if (telegramRes.outcome === 'failed') stats.failed_deliveries++;
+
+        // آمار ایمیل
+        if (emailRes.outcome === 'sent') stats.email_sent++;
+        else if (emailRes.outcome === 'pending') stats.email_retry_scheduled++;
+        else if (emailRes.outcome === 'failed') stats.email_failed++;
       } else {
         stats.failed_deliveries++;
       }

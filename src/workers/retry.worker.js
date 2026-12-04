@@ -1,9 +1,10 @@
 import * as deliveryRepo from '../repositories/delivery.repo.js';
 import * as newsletterRepo from '../repositories/newsletter.repo.js';
 import { deliverNewsletterToUser } from '../services/delivery.service.js';
+import { deliverNewsletterByEmail } from '../services/emailDelivery.service.js';
 import { reportError, ErrorSeverity } from '../services/error.service.js';
 
-const POLL_INTERVAL_MS = 30 * 1000;    
+const POLL_INTERVAL_MS = 30 * 1000;
 
 export function startRetryWorker(bot) {
   let isProcessing = false;
@@ -13,7 +14,12 @@ export function startRetryWorker(bot) {
     isProcessing = true;
 
     try {
-      const dueDeliveries = await deliveryRepo.findDueRetries(50);
+      const [dueTelegram, dueEmail] = await Promise.all([
+        deliveryRepo.findDueRetries(50, 'telegram'),
+        deliveryRepo.findDueRetries(50, 'email'),
+      ]);
+
+      const dueDeliveries = [...dueTelegram, ...dueEmail];
 
       for (const item of dueDeliveries) {
         if (item.user_status !== 'active') {
@@ -28,11 +34,18 @@ export function startRetryWorker(bot) {
         const newsletter = await newsletterRepo.findById(item.newsletter_id);
         if (!newsletter) continue;
 
-        await deliverNewsletterToUser(
-          bot,
-          { id: item.user_id, telegram_id: item.telegram_id },
-          newsletter
-        );
+        const userPayload = {
+          id: item.user_id,
+          telegram_id: item.telegram_id,
+          email: item.email,
+          delivery_channel: item.delivery_channel || item.channel || 'telegram',
+        };
+
+        if (item.channel === 'email') {
+          await deliverNewsletterByEmail(userPayload, newsletter);
+        } else {
+          await deliverNewsletterToUser(bot, userPayload, newsletter);
+        }
       }
     } catch (err) {
       await reportError({

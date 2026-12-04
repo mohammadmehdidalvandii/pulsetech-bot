@@ -28,6 +28,10 @@ export const env = {
     url: process.env.WEBHOOK_URL || null,
     secret: process.env.WEBHOOK_SECRET || null,
   },
+emailWebhook: {
+  url: process.env.N8N_EMAIL_WEBHOOK_URL || null,
+  secret: process.env.N8N_EMAIL_WEBHOOK_SECRET || null,
+},
   db: {
     host: process.env.DB_HOST,
     port: Number(process.env.DB_PORT) || 5432,

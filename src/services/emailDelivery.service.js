@@ -1,0 +1,125 @@
+import * as deliveryRepo from '../repositories/delivery.repo.js';
+import { buildNewsletterEmail } from './emailTemplate.service.js';
+import { reportError, ErrorSeverity } from './error.service.js';
+import { env } from '../config/env.js';
+
+async function sendEmailViaN8n({ deliveryId, to, subject, html }) {
+  if (!env.emailWebhook.url) {
+    throw new Error('N8N_EMAIL_WEBHOOK_URL is not configured');
+  }
+
+  const headers = {
+    'Content-Type': 'application/json',
+  };
+
+  if (env.emailWebhook.secret) {
+    headers['x-webhook-secret'] = env.emailWebhook.secret;
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+
+  try {
+    const response = await fetch(env.emailWebhook.url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        delivery_id: deliveryId,
+        to,
+        subject,
+        html,
+      }),
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      const errorBody = await response.text().catch(() => '');
+      throw new Error(`n8n webhook responded with ${response.status}: ${errorBody}`);
+    }
+
+    return await response.json().catch(() => ({ ok: true }));
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export async function deliverNewsletterByEmail(
+  user,
+  newsletter,
+  { force = false } = {}
+) {
+  const preferredChannel = user.delivery_channel || 'telegram';
+
+  if (!force && preferredChannel !== 'email' && preferredChannel !== 'both') {
+    return { outcome: 'skipped_channel' };
+  }
+
+  if (!user.email) {
+    return { outcome: 'skipped_no_email' };
+  }
+
+  let record;
+
+  if (force) {
+    record = await deliveryRepo.resetDeliveryForManualSend(
+      user.id,
+      newsletter.id,
+      'email'
+    );
+  } else {
+    const result = await deliveryRepo.createPendingIfNotExists(
+      user.id,
+      newsletter.id,
+      'email'
+    );
+
+    record = result.record;
+
+    if (result.alreadyExists && record.status === 'sent') {
+      return { outcome: 'skipped_duplicate' };
+    }
+  }
+
+  const { subject, html } = buildNewsletterEmail(newsletter, user);
+  const currentAttempt = record.attempts + 1;
+
+  try {
+    await sendEmailViaN8n({
+      deliveryId: record.id,
+      to: user.email,
+      subject,
+      html,
+    });
+
+    await deliveryRepo.markAsSent(record.id, currentAttempt);
+
+    return { outcome: 'sent' };
+  } catch (err) {
+    const errorMessage = err?.message || 'Unknown email delivery error';
+
+    const retryResult = await deliveryRepo.scheduleRetryOrFail(
+      record.id,
+      record.attempts,
+      errorMessage
+    );
+
+    const isFinalFailure = retryResult.status !== 'pending';
+
+    await reportError({
+      context: isFinalFailure
+        ? 'email_delivery.final_failed'
+        : 'email_delivery.retry_scheduled',
+      error: err,
+      severity: isFinalFailure ? ErrorSeverity.ERROR : ErrorSeverity.WARN,
+      notifyAdmin: isFinalFailure,
+      meta: {
+        user_id: user.id,
+        email: user.email,
+        newsletter_id: newsletter.id,
+        attempt: currentAttempt,
+      },
+    });
+
+    return { outcome: retryResult.status };
+  }
+}
