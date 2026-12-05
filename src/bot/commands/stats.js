@@ -32,7 +32,7 @@ export async function sendStatsReport(ctx) {
   if (!isAdmin(ctx)) return;
 
   try {
-    const { users, latestNewsletter, totals, health } = await getSystemStats();
+    const { users, channels, latestNewsletter, totals, health } = await getSystemStats();
 
     let latestSection = '📭 هنوز هیچ خبرنامه‌ای منتشر نشده است.';
     if (latestNewsletter) {
@@ -53,6 +53,10 @@ export async function sendStatsReport(ctx) {
       `• لغو اشتراک (Unsubscribed): <b>${users.unsubscribed}</b>\n` +
       `• عضو جدید (۲۴ ساعت اخیر): <b>+${users.new_24h}</b>\n` +
       `• عضو جدید (۷ روز اخیر): <b>+${users.new_7d}</b>\n\n` +
+      `📡 <b>کانال‌های دریافت (کاربران فعال):</b>\n` +
+      `• فقط تلگرام (Telegram): <b>${channels?.telegram ?? 0}</b>\n` +
+      `• فقط ایمیل (Email): <b>${channels?.email ?? 0}</b>\n` +
+      `• هر دو کانال (Both): <b>${channels?.both ?? 0}</b>\n\n` +
       `${latestSection}\n\n` +
       `📈 <b>آمار کل و سلامت سیستم:</b>\n` +
       `• کل خبرنامه‌های منتشرشده: <b>${totals.total_newsletters}</b>\n` +

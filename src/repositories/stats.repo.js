@@ -9,7 +9,10 @@ export async function getSystemStats() {
         COUNT(*) FILTER (WHERE status = 'blocked')::int AS blocked,
         COUNT(*) FILTER (WHERE status = 'unsubscribed')::int AS unsubscribed,
         COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '24 hours')::int AS new_24h,
-        COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '7 days')::int AS new_7d
+        COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '7 days')::int AS new_7d,
+        COUNT(*) FILTER (WHERE status = 'active' AND COALESCE(delivery_channel, 'telegram') = 'telegram')::int AS channel_telegram,
+        COUNT(*) FILTER (WHERE status = 'active' AND delivery_channel = 'email')::int AS channel_email,
+        COUNT(*) FILTER (WHERE status = 'active' AND delivery_channel = 'both')::int AS channel_both
       FROM users
     `),
     query(`
@@ -41,8 +44,15 @@ export async function getSystemStats() {
     `),
   ]);
 
+  const userRow = usersRes.rows[0];
+
   return {
-    users: usersRes.rows[0],
+    users: userRow,
+    channels: {
+      telegram: userRow.channel_telegram,
+      email: userRow.channel_email,
+      both: userRow.channel_both,
+    },
     latestNewsletter: latestNewsletterRes.rows[0] || null,
     totals: totalsRes.rows[0],
     health: errorsRes.rows[0],
