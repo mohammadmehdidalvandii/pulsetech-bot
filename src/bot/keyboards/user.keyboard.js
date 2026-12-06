@@ -1,4 +1,4 @@
-import {Keyboard} from 'grammy';
+import { Keyboard, InlineKeyboard } from 'grammy';
 
 export const USER_BUTTONS = {
     STATUS: '📊 وضعیت اشتراک',
@@ -7,7 +7,7 @@ export const USER_BUTTONS = {
     STOP: '🔕 لغو اشتراک',
     START_AGAIN: '🔔 فعال‌سازی مجدد',
     HELP: '📌 راهنما',
-    CONTACT_ADMIN: '🎧 پشتیبانی',   
+    CONTACT_ADMIN: '💬 پشتیبانی',   
 }
 
 export function buildUserKeyboard (isActive = true){
@@ -28,4 +28,16 @@ export function buildUserKeyboard (isActive = true){
     .text(USER_BUTTONS.CONTACT_ADMIN)
     .resized()
     .persistent();
+}
+
+export function buildShareNewsletterKeyboard(botUsername) {
+  if (!botUsername) return undefined;
+
+  const botUrl = `https://t.me/${botUsername}`;
+  const shareText =
+    'هر روز صبح رأس ساعت ۹، خلاصه مهم‌ترین اخبار برنامه‌نویسی، هوش مصنوعی و تکنولوژی رو از ۵۰ منبع معتبر تو تلگرام و ایمیل می‌گیرم. پیشنهاد می‌کنم عضو شی 👇';
+
+  const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(botUrl)}&text=${encodeURIComponent(shareText)}`;
+
+  return new InlineKeyboard().url('📤 ارسال برای دوستان ', shareUrl);
 }

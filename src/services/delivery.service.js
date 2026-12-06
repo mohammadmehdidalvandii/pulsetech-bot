@@ -5,15 +5,22 @@ import { buildTelegramMessages } from './splitter.service.js';
 import { reportError, ErrorSeverity } from './error.service.js';
 import { sleep } from '../utils/time.js';
 import { isNetworkError, isBlockedError } from '../utils/telegramErrors.js';
-import { buildUserKeyboard } from '../bot/keyboards/user.keyboard.js';
+import {
+  buildUserKeyboard,
+  buildShareNewsletterKeyboard,
+} from '../bot/keyboards/user.keyboard.js';
 
 async function sendChunkWithRetry(bot, chatId, text, isLastChunk = false, maxRetries = 2) {
+  const lastChunkMarkup = isLastChunk
+    ? buildShareNewsletterKeyboard(bot.botInfo?.username) || buildUserKeyboard(true)
+    : undefined;
+
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
       return await bot.api.sendMessage(chatId, text, {
         parse_mode: 'HTML',
         link_preview_options: { is_disabled: true },
-        ...(isLastChunk ? { reply_markup: buildUserKeyboard(true) } : {}),
+        ...(lastChunkMarkup ? { reply_markup: lastChunkMarkup } : {}),
       });
     } catch (err) {
       if (isNetworkError(err) && attempt < maxRetries) {
