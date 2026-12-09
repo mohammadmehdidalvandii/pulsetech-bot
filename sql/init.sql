@@ -6,6 +6,8 @@ CREATE TABLE IF NOT EXISTS users (
   status VARCHAR(32) NOT NULL DEFAULT 'active',
   delivery_channel VARCHAR(20) NOT NULL DEFAULT 'telegram'
     CHECK (delivery_channel IN ('telegram', 'email', 'both')),
+  subscribed_categories TEXT[] NOT NULL
+    DEFAULT ARRAY['ai', 'frontend', 'backend', 'devops', 'security', 'tools'],
   consent_given BOOLEAN NOT NULL DEFAULT TRUE,
   consent_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
