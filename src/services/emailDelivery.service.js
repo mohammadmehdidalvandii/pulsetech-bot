@@ -1,5 +1,6 @@
 import * as deliveryRepo from '../repositories/delivery.repo.js';
 import { buildNewsletterEmail } from './emailTemplate.service.js';
+import { filterNewsletterForUser } from './splitter.service.js';
 import { reportError, ErrorSeverity } from './error.service.js';
 import { env } from '../config/env.js';
 
@@ -58,6 +59,18 @@ export async function deliverNewsletterByEmail(
     return { outcome: 'skipped_no_email' };
   }
 
+  const filteredNewsletter = filterNewsletterForUser(
+    newsletter,
+    user.subscribed_categories
+  );
+
+  if (
+    !Array.isArray(filteredNewsletter.content_blocks) ||
+    filteredNewsletter.content_blocks.length === 0
+  ) {
+    return { outcome: 'skipped_no_matching_categories' };
+  }
+
   let record;
 
   if (force) {
@@ -80,7 +93,7 @@ export async function deliverNewsletterByEmail(
     }
   }
 
-  const { subject, html } = buildNewsletterEmail(newsletter, user);
+  const { subject, html } = buildNewsletterEmail(filteredNewsletter, user);
   const currentAttempt = record.attempts + 1;
 
   try {

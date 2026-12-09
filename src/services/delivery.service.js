@@ -1,7 +1,10 @@
 import * as userRepo from '../repositories/user.repo.js';
 import * as deliveryRepo from '../repositories/delivery.repo.js';
 import { logEvent } from '../repositories/event.repo.js';
-import { buildTelegramMessages } from './splitter.service.js';
+import {
+  buildTelegramMessages,
+  filterNewsletterForUser,
+} from './splitter.service.js';
 import { reportError, ErrorSeverity } from './error.service.js';
 import { sleep } from '../utils/time.js';
 import { isNetworkError, isBlockedError } from '../utils/telegramErrors.js';
@@ -44,6 +47,18 @@ export async function deliverNewsletterToUser(
     return { outcome: 'skipped_channel' };
   }
 
+  const filteredNewsletter = filterNewsletterForUser(
+    newsletter,
+    user.subscribed_categories
+  );
+
+  if (
+    !Array.isArray(filteredNewsletter.content_blocks) ||
+    filteredNewsletter.content_blocks.length === 0
+  ) {
+    return { outcome: 'skipped_no_matching_categories' };
+  }
+
   let record;
 
   if (force) {
@@ -66,7 +81,7 @@ export async function deliverNewsletterToUser(
     }
   }
 
-  const messages = buildTelegramMessages(newsletter);
+  const messages = buildTelegramMessages(filteredNewsletter);
   const currentAttempt = record.attempts + 1;
 
   try {
