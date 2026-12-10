@@ -4,6 +4,7 @@ export type ErrorCode =
   | 'NOT_FOUND'
   | 'DATABASE_ERROR'
   | 'EXTERNAL_SERVICE_ERROR'
+  | 'CONFIG_ERROR'
   | 'INTERNAL_ERROR';
 
 export interface AppError extends Error {

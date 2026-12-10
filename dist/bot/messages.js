@@ -69,9 +69,11 @@ export function formatStatusMessage(user) {
         unsubscribed: '🔴 لغو اشتراک‌شده',
         blocked: '⛔ مسدودشده',
     };
+    const statusLabel = statusMap[user.status] ?? user.status;
+    const emailLabel = user.email ?? 'ثبت نشده';
     return `📊 <b>وضعیت اشتراک شما در PulseTech</b>
 
-- وضعیت: ${statusMap[user.status] || user.status}
-- ایمیل ثبت‌شده: <code>${user.email}</code>
+- وضعیت: ${statusLabel}
+- ایمیل ثبت‌شده: <code>${emailLabel}</code>
 - زمان ارسال روزانه: ساعت ۰۹:۰۰ صبح (به وقت تهران)`;
 }

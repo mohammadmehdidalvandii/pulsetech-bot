@@ -1,8 +1,8 @@
-import * as userRepo from '../repositories/user.repo.js';
 import { logEvent } from '../repositories/event.repo.js';
-import { sleep } from '../utils/time.js';
-import { isBlockedError } from '../utils/telegramErrors.js';
+import * as userRepo from '../repositories/user.repo.js';
 import { chunkArray } from '../utils/array.js';
+import { isBlockedError } from '../utils/telegramErrors.js';
+import { sleep } from '../utils/time.js';
 const BATCH_SIZE = 10;
 const BATCH_DELAY_MS = 1000;
 /**
@@ -19,8 +19,7 @@ export async function broadcastAdminMessage(bot, text, adminId) {
     let sent = 0;
     let blocked = 0;
     let failed = 0;
-    for (let i = 0; i < userBatches.length; i++) {
-        const batch = userBatches[i];
+    for (const [index, batch] of userBatches.entries()) {
         const results = await Promise.allSettled(batch.map(async (user) => {
             try {
                 await bot.api.sendMessage(user.telegram_id, text);
@@ -52,7 +51,7 @@ export async function broadcastAdminMessage(bot, text, adminId) {
                 failed++;
             }
         }
-        if (i < userBatches.length - 1) {
+        if (index < userBatches.length - 1) {
             await sleep(BATCH_DELAY_MS);
         }
     }

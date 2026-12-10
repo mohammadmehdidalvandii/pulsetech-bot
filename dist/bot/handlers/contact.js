@@ -1,11 +1,11 @@
 import { InlineKeyboard } from 'grammy';
 import { env } from '../../config/env.js';
-import * as userRepo from '../../repositories/user.repo.js';
 import * as messageRepo from '../../repositories/message.repo.js';
+import * as userRepo from '../../repositories/user.repo.js';
 import { isAdmin } from '../commands/stats.js';
-import { USER_BUTTONS, buildUserKeyboard, } from '../keyboards/user.keyboard.js';
+import { buildUserKeyboard, USER_BUTTONS } from '../keyboards/user.keyboard.js';
 function escapeHtml(value) {
-    return String(value || '')
+    return String(value ?? '')
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;');
@@ -13,6 +13,9 @@ function escapeHtml(value) {
 export function registerContactHandler(bot, contactStates, adminReplyStates) {
     // شروع ارسال پیام توسط کاربر
     bot.hears(USER_BUTTONS.CONTACT_ADMIN, async (ctx) => {
+        if (!ctx.from) {
+            return;
+        }
         const user = await userRepo.findByTelegramId(ctx.from.id);
         if (!user) {
             return ctx.reply('برای استفاده از این قابلیت ابتدا باید ثبت‌نام کنید.');
@@ -21,14 +24,21 @@ export function registerContactHandler(bot, contactStates, adminReplyStates) {
         return ctx.reply('✉️ لطفاً پیام خود را به صورت متنی ارسال کنید.\n\nبرای لغو، /cancel را بفرستید.');
     });
     bot.command('cancel', async (ctx) => {
+        if (!ctx.from) {
+            return;
+        }
         const telegramId = ctx.from.id;
         const cancelledContact = contactStates.delete(telegramId);
         const cancelledReply = adminReplyStates.delete(telegramId);
-        if (!cancelledContact && !cancelledReply)
+        if (!cancelledContact && !cancelledReply) {
             return;
+        }
         return ctx.reply('✅ عملیات لغو شد.');
     });
     bot.callbackQuery(/^support:reply:(\d+)$/, async (ctx) => {
+        if (!ctx.from) {
+            return;
+        }
         if (!isAdmin(ctx)) {
             return ctx.answerCallbackQuery({
                 text: 'شما اجازه انجام این عملیات را ندارید.',
@@ -52,9 +62,7 @@ export function registerContactHandler(bot, contactStates, adminReplyStates) {
             }
             adminReplyStates.set(ctx.from.id, messageId);
             await ctx.answerCallbackQuery();
-            const username = request.username
-                ? `@${escapeHtml(request.username)}`
-                : 'ندارد';
+            const username = request.username ? `@${escapeHtml(request.username)}` : 'ندارد';
             const replyMessage = `✉️ <b>پاسخ به درخواست پشتیبانی</b>\n\n` +
                 `🔖 شماره درخواست: <code>${request.id}</code>\n\n` +
                 `👤 <b>اطلاعات کاربر</b>\n` +
@@ -77,8 +85,12 @@ export function registerContactHandler(bot, contactStates, adminReplyStates) {
         }
     });
     bot.on('message:text', async (ctx, next) => {
+        if (!ctx.from) {
+            return next();
+        }
         const telegramId = ctx.from.id;
-        if (!adminReplyStates.has(telegramId)) {
+        const messageId = adminReplyStates.get(telegramId);
+        if (messageId === undefined) {
             return next();
         }
         if (!isAdmin(ctx)) {
@@ -92,7 +104,6 @@ export function registerContactHandler(bot, contactStates, adminReplyStates) {
         if (!reply) {
             return ctx.reply('لطفاً متن پاسخ را وارد کنید.');
         }
-        const messageId = adminReplyStates.get(telegramId);
         try {
             const request = await messageRepo.findMessageById(messageId);
             if (!request || request.status !== 'open') {
@@ -113,6 +124,9 @@ export function registerContactHandler(bot, contactStates, adminReplyStates) {
         }
     });
     bot.on('message:text', async (ctx, next) => {
+        if (!ctx.from) {
+            return next();
+        }
         const telegramId = ctx.from.id;
         if (!contactStates.has(telegramId)) {
             return next();
@@ -134,9 +148,7 @@ export function registerContactHandler(bot, contactStates, adminReplyStates) {
                 return ctx.reply('⚠️ امکان ارسال پیام به پشتیبانی در حال حاضر وجود ندارد.');
             }
             const savedMessage = await messageRepo.createMessage(user.id, message);
-            const username = user.username
-                ? `@${escapeHtml(user.username)}`
-                : 'ندارد';
+            const username = user.username ? `@${escapeHtml(user.username)}` : 'ندارد';
             const adminMessage = `📩 <b>پیام جدید از کاربر</b>\n\n` +
                 `🆔 Telegram ID: <code>${user.telegram_id}</code>\n` +
                 `👤 Username: ${username}\n` +

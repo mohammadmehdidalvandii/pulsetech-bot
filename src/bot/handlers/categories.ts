@@ -1,14 +1,10 @@
 import { type Bot, type Context, InlineKeyboard } from 'grammy';
-import {
-  ALLOWED_CATEGORIES,
-  findByTelegramId,
-  updateSubscribedCategories,
-} from '../../repositories/user.repo.js';
-import type { Category } from '../../types/index.js';
+import { findByTelegramId, updateSubscribedCategories } from '../../repositories/user.repo.js';
+import { CATEGORY_KEYS, type CategoryKey } from '../../types/index.js';
 import { USER_BUTTONS } from '../keyboards/user.keyboard.js';
 
 export interface CategoryOption {
-  key: Category;
+  key: CategoryKey;
   label: string;
 }
 
@@ -21,24 +17,26 @@ export const CATEGORY_OPTIONS: readonly CategoryOption[] = [
   { key: 'tools', label: '🛠️ ابزارهای توسعه' },
 ];
 
-function isAllowedCategory(value: string): value is Category {
-  return (ALLOWED_CATEGORIES as readonly string[]).includes(value);
+function isAllowedCategory(value: string): value is CategoryKey {
+  return (CATEGORY_KEYS as readonly string[]).includes(value);
 }
 
-function normalizeCategories(rawCategories: readonly Category[] | null | undefined): Category[] {
-  if (!Array.isArray(rawCategories) || rawCategories.length === 0) {
-    return [...ALLOWED_CATEGORIES];
+function normalizeCategories(
+  rawCategories: ReadonlyArray<CategoryKey> | null | undefined,
+): CategoryKey[] {
+  if (!rawCategories || rawCategories.length === 0) {
+    return Array.from(CATEGORY_KEYS);
   }
-  return [...rawCategories];
+  return Array.from(rawCategories);
 }
 
-function formatSelectedList(selectedKeys: readonly Category[]): string {
+function formatSelectedList(selectedKeys: readonly CategoryKey[]): string {
   return CATEGORY_OPTIONS.filter((c) => selectedKeys.includes(c.key))
     .map((c) => `• ${c.label}`)
     .join('\n');
 }
 
-function buildCategoriesInlineKeyboard(selectedKeys: readonly Category[]): InlineKeyboard {
+function buildCategoriesInlineKeyboard(selectedKeys: readonly CategoryKey[]): InlineKeyboard {
   const kb = new InlineKeyboard();
 
   for (const cat of CATEGORY_OPTIONS) {
@@ -51,7 +49,7 @@ function buildCategoriesInlineKeyboard(selectedKeys: readonly Category[]): Inlin
   return kb;
 }
 
-function buildCategoriesMessage(selectedKeys: readonly Category[]): string {
+function buildCategoriesMessage(selectedKeys: readonly CategoryKey[]): string {
   const activeCount = selectedKeys.length;
   const activeList = formatSelectedList(selectedKeys);
 
@@ -63,7 +61,7 @@ function buildCategoriesMessage(selectedKeys: readonly Category[]): string {
   );
 }
 
-function buildCategoriesConfirmationText(selectedKeys: readonly Category[]): string {
+function buildCategoriesConfirmationText(selectedKeys: readonly CategoryKey[]): string {
   const activeList = formatSelectedList(selectedKeys);
 
   return (
@@ -130,7 +128,7 @@ export function registerCategoriesHandler<C extends Context = Context>(bot: Bot<
         return;
       }
 
-      let nextSelected: Category[];
+      let nextSelected: CategoryKey[];
       let actionFeedback: string;
 
       if (currentSelected.includes(targetKey)) {
@@ -162,12 +160,12 @@ export function registerCategoriesHandler<C extends Context = Context>(bot: Bot<
 
     // ۲. انتخاب همه با یک کلیک
     if (data === 'cat_all') {
-      if (currentSelected.length === ALLOWED_CATEGORIES.length) {
+      if (currentSelected.length === CATEGORY_KEYS.length) {
         await ctx.answerCallbackQuery({ text: 'همه دسته‌بندی‌ها از قبل فعال هستند ✅' });
         return;
       }
 
-      const updatedUser = await updateSubscribedCategories(ctx.from.id, ALLOWED_CATEGORIES);
+      const updatedUser = await updateSubscribedCategories(ctx.from.id, CATEGORY_KEYS);
       const savedCategories = normalizeCategories(updatedUser?.subscribed_categories);
 
       await ctx.editMessageText(buildCategoriesMessage(savedCategories), {

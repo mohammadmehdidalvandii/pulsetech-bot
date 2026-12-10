@@ -1,20 +1,21 @@
 import { env } from '../../config/env.js';
 import { getSystemStats } from '../../repositories/stats.repo.js';
-import { reportError, ErrorSeverity } from '../../services/error.service.js';
+import { ErrorSeverity, reportError } from '../../services/error.service.js';
 export function isAdmin(ctx) {
-    const senderId = String(ctx.from?.id || '');
-    const adminId = String(env.adminTelegramId || '').trim();
+    const senderId = String(ctx.from?.id ?? '');
+    const adminId = String(env.adminTelegramId ?? '').trim();
     return Boolean(adminId && senderId === adminId);
 }
 function escapeHtml(text) {
-    return String(text || '')
+    return String(text ?? '')
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;');
 }
 function formatTehranDate(dateValue) {
-    if (!dateValue)
+    if (!dateValue) {
         return 'نامشخص';
+    }
     try {
         return new Intl.DateTimeFormat('fa-IR', {
             timeZone: 'Asia/Tehran',
@@ -27,8 +28,9 @@ function formatTehranDate(dateValue) {
     }
 }
 export async function sendStatsReport(ctx) {
-    if (!isAdmin(ctx))
+    if (!isAdmin(ctx)) {
         return;
+    }
     try {
         const { users, channels, latestNewsletter, totals, health } = await getSystemStats();
         let latestSection = '📭 هنوز هیچ خبرنامه‌ای منتشر نشده است.';

@@ -1,17 +1,16 @@
-import { env } from '../../config/env.js';
 import { broadcastAdminMessage } from '../../services/adminMessage.service.js';
-import { reportError, ErrorSeverity } from '../../services/error.service.js';
+import { ErrorSeverity, reportError } from '../../services/error.service.js';
+import { isAdmin } from './stats.js';
 let isBroadcasting = false;
-function isAdmin(ctx) {
-    const senderId = String(ctx.from?.id || '');
-    const adminId = String(env.adminTelegramId || '').trim();
-    return Boolean(adminId && senderId === adminId);
+function getErrorMessage(err) {
+    return err instanceof Error ? err.message : String(err);
 }
 export function registerBroadcastCommand(bot) {
     bot.hears(/^\/broadcast(?:@\w+)?(?:\s+([\s\S]+))?$/i, async (ctx) => {
-        if (!isAdmin(ctx))
+        if (!isAdmin(ctx) || !ctx.from) {
             return;
-        const messageText = (ctx.match?.[1] || '').trim();
+        }
+        const messageText = (ctx.match?.[1] ?? '').trim();
         if (!messageText) {
             await ctx.reply('⚠️ متن پیام همگانی را بعد از دستور بنویسید.\n\nنمونه:\n<code>/broadcast سلام به همه همراهان پالس‌تک!</code>', { parse_mode: 'HTML' });
             return;
@@ -24,7 +23,7 @@ export function registerBroadcastCommand(bot) {
         const chatId = ctx.chat.id;
         const adminTelegramId = ctx.from.id;
         await ctx.reply('⏳ ارسال پیام همگانی در پس‌زمینه شروع شد. گزارش نهایی پس از اتمام ارسال می‌شود...');
-        broadcastAdminMessage(bot, messageText, adminTelegramId)
+        void broadcastAdminMessage(bot, messageText, adminTelegramId)
             .then(async (stats) => {
             await bot.api.sendMessage(chatId, `📢 <b>گزارش ارسال همگانی:</b>\n\n` +
                 `👥 کل کاربران فعال: <b>${stats.total}</b>\n` +
@@ -39,7 +38,7 @@ export function registerBroadcastCommand(bot) {
                 severity: ErrorSeverity.ERROR,
             });
             await bot.api
-                .sendMessage(chatId, `❌ خطا در ارسال همگانی: ${err.message}`)
+                .sendMessage(chatId, `❌ خطا در ارسال همگانی: ${getErrorMessage(err)}`)
                 .catch(() => { });
         })
             .finally(() => {

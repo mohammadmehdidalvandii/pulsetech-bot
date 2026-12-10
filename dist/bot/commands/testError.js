@@ -1,8 +1,8 @@
 import { env } from '../../config/env.js';
-import { reportError, ErrorSeverity } from '../../services/error.service.js';
+import { ErrorSeverity, reportError } from '../../services/error.service.js';
 export async function triggerAdminTestError(ctx) {
-    const senderId = String(ctx.from?.id || '');
-    const adminId = String(env.adminTelegramId || '').trim();
+    const senderId = String(ctx.from?.id ?? '');
+    const adminId = String(env.adminTelegramId ?? '').trim();
     if (!adminId || senderId !== adminId) {
         console.warn(`⚠️ Unauthorized /testerror attempt from senderId=${senderId}, expected=${adminId}`);
         return;
@@ -15,9 +15,9 @@ export async function triggerAdminTestError(ctx) {
         severity: ErrorSeverity.ERROR,
         meta: {
             telegram_id: senderId,
-            username: ctx.from?.username || undefined,
+            username: ctx.from?.username ?? undefined,
             full_name: fullName || undefined,
-            environment: process.env.NODE_ENV || 'development',
+            environment: process.env.NODE_ENV ?? 'development',
         },
     });
 }

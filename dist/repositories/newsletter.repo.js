@@ -1,9 +1,8 @@
-import { query } from '../config/db.js';
+import { queryOne } from '../db/query.js';
+const NEWSLETTER_SELECT_COLUMNS = 'id, title, content_blocks, items_count, created_at';
 export async function findById(id) {
-    const { rows } = await query('SELECT id, title, content_blocks, items_count, created_at FROM newsletters WHERE id = $1', [id]);
-    return rows[0] || null;
+    return queryOne(`SELECT ${NEWSLETTER_SELECT_COLUMNS} FROM newsletters WHERE id = $1`, [id]);
 }
 export async function findLatest() {
-    const { rows } = await query('SELECT id, title, content_blocks, items_count, created_at FROM newsletters ORDER BY created_at DESC, id DESC LIMIT 1');
-    return rows[0] || null;
+    return queryOne(`SELECT ${NEWSLETTER_SELECT_COLUMNS} FROM newsletters ORDER BY created_at DESC, id DESC LIMIT 1`);
 }

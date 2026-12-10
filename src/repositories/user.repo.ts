@@ -100,12 +100,12 @@ export async function updateSubscribedCategories(
   telegramId: string | number,
   categories: readonly string[],
 ): Promise<Pick<User, 'id' | 'telegram_id' | 'email' | 'subscribed_categories'> | null> {
-  if (!Array.isArray(categories) || categories.length === 0) {
+  if (categories.length === 0) {
     throw validationError('At least one category must be selected');
   }
 
-  const sanitized = [...new Set(categories)].filter((cat): cat is CategoryKey =>
-    (ALLOWED_CATEGORIES as readonly string[]).includes(cat),
+  const sanitized = Array.from(new Set<string>(categories)).filter(
+    (cat: string): cat is CategoryKey => (ALLOWED_CATEGORIES as readonly string[]).includes(cat),
   );
 
   if (sanitized.length === 0) {

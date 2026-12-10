@@ -1,23 +1,30 @@
 import { InlineKeyboard } from 'grammy';
-import * as userRepo from '../../repositories/user.repo.js';
-import * as newsletterRepo from '../../repositories/newsletter.repo.js';
 import { logEvent } from '../../repositories/event.repo.js';
+import * as newsletterRepo from '../../repositories/newsletter.repo.js';
+import * as userRepo from '../../repositories/user.repo.js';
 import { deliverNewsletterToUser } from '../../services/delivery.service.js';
-import { MESSAGES, getConsentMessage } from '../messages.js';
 import { buildUserKeyboard } from '../keyboards/user.keyboard.js';
+import { getConsentMessage, MESSAGES } from '../messages.js';
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-async function safeAnswerCallback(ctx, options = {}) {
+function getErrorMessage(err) {
+    return err instanceof Error ? err.message : String(err);
+}
+async function safeAnswerCallback(ctx, options) {
     try {
         await ctx.answerCallbackQuery(options);
     }
     catch (err) {
-        if (!err.message?.includes('query is too old')) {
-            console.warn('⚠️ answerCallbackQuery warning:', err.message);
+        const message = getErrorMessage(err);
+        if (!message.includes('query is too old')) {
+            console.warn('⚠️ answerCallbackQuery warning:', message);
         }
     }
 }
 export function registerRegistrationHandler(bot, pendingRegistrations) {
     bot.on('message:text', async (ctx, next) => {
+        if (!ctx.from) {
+            return next();
+        }
         const telegramId = ctx.from.id;
         const text = ctx.message.text.trim();
         if (text.startsWith('/')) {
@@ -56,12 +63,16 @@ export function registerRegistrationHandler(bot, pendingRegistrations) {
             });
         }
         catch (err) {
-            console.error('❌ Error validating email:', err.message);
-            await logEvent('db_error', { step: 'email_validation', error: err.message });
+            const message = getErrorMessage(err);
+            console.error('❌ Error validating email:', message);
+            await logEvent('db_error', { step: 'email_validation', error: message });
             return ctx.reply('⚠️ خطایی در بررسی ایمیل رخ داد. لطفاً دوباره تلاش کنید.');
         }
     });
     bot.callbackQuery('consent:accept', async (ctx) => {
+        if (!ctx.from) {
+            return;
+        }
         const telegramId = ctx.from.id;
         const state = pendingRegistrations.get(telegramId);
         if (!state || state.step !== 'AWAITING_CONSENT') {
@@ -99,12 +110,16 @@ export function registerRegistrationHandler(bot, pendingRegistrations) {
             await deliverNewsletterToUser(bot, newUser, latestNewsletter);
         }
         catch (err) {
-            console.error('❌ Error completing registration:', err.message);
-            await logEvent('db_error', { step: 'consent_accept', error: err.message });
+            const message = getErrorMessage(err);
+            console.error('❌ Error completing registration:', message);
+            await logEvent('db_error', { step: 'consent_accept', error: message });
             await ctx.reply('⚠️ خطایی در ثبت اطلاعات رخ داد. لطفاً دوباره تلاش کنید.');
         }
     });
     bot.callbackQuery('consent:decline', async (ctx) => {
+        if (!ctx.from) {
+            return;
+        }
         const telegramId = ctx.from.id;
         pendingRegistrations.delete(telegramId);
         await safeAnswerCallback(ctx, { text: 'ثبت‌نام لغو شد.' });

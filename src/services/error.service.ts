@@ -74,11 +74,23 @@ function extractErrorInfo(error: unknown): { message: string; stack: string | nu
     }
   }
 
-  return {
-    message:
-      typeof error === 'string' && error.length > 0 ? error : String(error ?? 'Unknown error'),
-    stack: null,
-  };
+  if (typeof error === 'string' && error.length > 0) {
+    return { message: error, stack: null };
+  }
+
+  if (error === null || error === undefined) {
+    return { message: 'Unknown error', stack: null };
+  }
+
+  if (typeof error === 'number' || typeof error === 'boolean' || typeof error === 'bigint') {
+    return { message: String(error), stack: null };
+  }
+
+  try {
+    return { message: JSON.stringify(error), stack: null };
+  } catch {
+    return { message: 'Unknown error', stack: null };
+  }
 }
 
 function shouldSendTelegramAlert(dedupeKey: string): boolean {

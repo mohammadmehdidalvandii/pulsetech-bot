@@ -2,13 +2,14 @@ import * as deliveryRepo from '../repositories/delivery.repo.js';
 import * as newsletterRepo from '../repositories/newsletter.repo.js';
 import { deliverNewsletterToUser } from '../services/delivery.service.js';
 import { deliverNewsletterByEmail } from '../services/emailDelivery.service.js';
-import { reportError, ErrorSeverity } from '../services/error.service.js';
+import { ErrorSeverity, reportError } from '../services/error.service.js';
 const POLL_INTERVAL_MS = 30 * 1000;
 export function startRetryWorker(bot) {
     let isProcessing = false;
-    const timer = setInterval(async () => {
-        if (isProcessing)
+    const processDueRetries = async () => {
+        if (isProcessing) {
             return;
+        }
         isProcessing = true;
         try {
             const [dueTelegram, dueEmail] = await Promise.all([
@@ -22,13 +23,22 @@ export function startRetryWorker(bot) {
                     continue;
                 }
                 const newsletter = await newsletterRepo.findById(item.newsletter_id);
-                if (!newsletter)
+                if (!newsletter) {
                     continue;
+                }
+                const now = new Date();
                 const userPayload = {
                     id: item.user_id,
                     telegram_id: item.telegram_id,
+                    username: null,
                     email: item.email,
-                    delivery_channel: item.delivery_channel || item.channel || 'telegram',
+                    status: item.user_status,
+                    delivery_channel: item.delivery_channel ?? item.channel ?? 'telegram',
+                    subscribed_categories: [],
+                    consent_given: true,
+                    consent_at: now,
+                    created_at: now,
+                    updated_at: now,
                 };
                 if (item.channel === 'email') {
                     await deliverNewsletterByEmail(userPayload, newsletter);
@@ -48,6 +58,9 @@ export function startRetryWorker(bot) {
         finally {
             isProcessing = false;
         }
+    };
+    const timer = setInterval(() => {
+        void processDueRetries();
     }, POLL_INTERVAL_MS);
     console.log('⏱️ Retry worker started (polling every 30s)');
     return timer;

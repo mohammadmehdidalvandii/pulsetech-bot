@@ -1,12 +1,12 @@
-import { query } from '../config/db.js';
-import * as userRepo from '../repositories/user.repo.js';
-import * as newsletterRepo from '../repositories/newsletter.repo.js';
+import { query } from '../db/query.js';
 import { logEvent } from '../repositories/event.repo.js';
+import * as newsletterRepo from '../repositories/newsletter.repo.js';
+import * as userRepo from '../repositories/user.repo.js';
+import { chunkArray } from '../utils/array.js';
+import { isBlockedError } from '../utils/telegramErrors.js';
+import { sleep } from '../utils/time.js';
 import { deliverNewsletterToUser } from './delivery.service.js';
 import { deliverNewsletterByEmail } from './emailDelivery.service.js';
-import { sleep } from '../utils/time.js';
-import { isBlockedError } from '../utils/telegramErrors.js';
-import { chunkArray } from '../utils/array.js';
 const NO_NEWS_MESSAGE = '📰 امروز خبر جدیدی تا این لحظه منتشر نشد.';
 const BATCH_SIZE = 10;
 const BATCH_DELAY_MS = 1000;
@@ -39,6 +39,9 @@ export async function broadcastNewsletter(bot, newsletterId) {
     const userBatches = chunkArray(activeUsers, BATCH_SIZE);
     for (let i = 0; i < userBatches.length; i++) {
         const batch = userBatches[i];
+        if (!batch) {
+            continue;
+        }
         const results = await Promise.allSettled(batch.map(async (user) => {
             const [telegramRes, emailRes] = await Promise.all([
                 deliverNewsletterToUser(bot, user, newsletter),
@@ -49,7 +52,6 @@ export async function broadcastNewsletter(bot, newsletterId) {
         for (const res of results) {
             if (res.status === 'fulfilled') {
                 const { telegramRes, emailRes } = res.value;
-                // آمار تلگرام
                 if (telegramRes.outcome === 'sent')
                     stats.successful_deliveries++;
                 else if (telegramRes.outcome === 'blocked')
@@ -60,7 +62,6 @@ export async function broadcastNewsletter(bot, newsletterId) {
                     stats.skipped_duplicates++;
                 else if (telegramRes.outcome === 'failed')
                     stats.failed_deliveries++;
-                // آمار ایمیل
                 if (emailRes.outcome === 'sent')
                     stats.email_sent++;
                 else if (emailRes.outcome === 'pending')
@@ -82,10 +83,11 @@ export async function broadcastNewsletter(bot, newsletterId) {
       (SELECT COUNT(*)::int FROM users WHERE created_at >= NOW() - INTERVAL '24 hours') AS new_today,
       (SELECT COUNT(*)::int FROM users WHERE status = 'blocked') AS total_blocked
   `);
-    if (summaryRes.rows[0]) {
-        stats.active_subscribers = summaryRes.rows[0].total_active;
-        stats.new_subscribers_today = summaryRes.rows[0].new_today;
-        stats.total_blocked_subscribers = summaryRes.rows[0].total_blocked;
+    const summary = summaryRes.rows[0];
+    if (summary) {
+        stats.active_subscribers = summary.total_active;
+        stats.new_subscribers_today = summary.new_today;
+        stats.total_blocked_subscribers = summary.total_blocked;
     }
     await logEvent('broadcast_completed', stats);
     return stats;
@@ -98,6 +100,9 @@ export async function broadcastNoNews(bot) {
     let failedCount = 0;
     for (let i = 0; i < userBatches.length; i++) {
         const batch = userBatches[i];
+        if (!batch) {
+            continue;
+        }
         const results = await Promise.allSettled(batch.map(async (user) => {
             try {
                 await bot.api.sendMessage(user.telegram_id, NO_NEWS_MESSAGE);

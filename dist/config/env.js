@@ -1,42 +1,38 @@
 import dotenv from 'dotenv';
+import { envSchema } from '../schemas/env.schema.js';
 dotenv.config();
-const requiredEnvVars = [
-    'BOT_TOKEN',
-    'DB_HOST',
-    'DB_PORT',
-    'POSTGRES_DB',
-    'POSTGRES_USER',
-    'POSTGRES_PASSWORD',
-    'INTERNAL_API_KEY',
-];
-for (const key of requiredEnvVars) {
-    if (!process.env[key]) {
-        console.error(`❌ Missing required environment variable: ${key}`);
-        process.exit(1);
+const parsed = envSchema.safeParse(process.env);
+if (!parsed.success) {
+    console.error('❌ Invalid environment variables:');
+    for (const issue of parsed.error.issues) {
+        console.error(`  - ${issue.path.join('.')}: ${issue.message}`);
     }
+    process.exit(1);
 }
+const data = parsed.data;
 export const env = {
-    botToken: process.env.BOT_TOKEN,
-    telegramApiRoot: process.env.TELEGRAM_API_ROOT || 'https://api.telegram.org',
-    telegramProxyUrl: process.env.TELEGRAM_PROXY_URL || null,
-    adminTelegramId: process.env.ADMIN_TELEGRAM_ID || null,
+    nodeEnv: data.NODE_ENV,
+    botToken: data.BOT_TOKEN,
+    telegramApiRoot: data.TELEGRAM_API_ROOT,
+    telegramProxyUrl: data.TELEGRAM_PROXY_URL,
+    adminTelegramId: data.ADMIN_TELEGRAM_ID,
     webhook: {
-        url: process.env.WEBHOOK_URL || null,
-        secret: process.env.WEBHOOK_SECRET || null,
+        url: data.WEBHOOK_URL,
+        secret: data.WEBHOOK_SECRET,
     },
     emailWebhook: {
-        url: process.env.N8N_EMAIL_WEBHOOK_URL || null,
-        secret: process.env.N8N_EMAIL_WEBHOOK_SECRET || null,
+        url: data.N8N_EMAIL_WEBHOOK_URL,
+        secret: data.N8N_EMAIL_WEBHOOK_SECRET,
     },
     db: {
-        host: process.env.DB_HOST,
-        port: Number(process.env.DB_PORT) || 5432,
-        database: process.env.POSTGRES_DB,
-        user: process.env.POSTGRES_USER,
-        password: process.env.POSTGRES_PASSWORD,
+        host: data.DB_HOST,
+        port: data.DB_PORT,
+        database: data.POSTGRES_DB,
+        user: data.POSTGRES_USER,
+        password: data.POSTGRES_PASSWORD,
     },
     api: {
-        port: Number(process.env.INTERNAL_API_PORT) || 3000,
-        key: process.env.INTERNAL_API_KEY,
+        port: data.INTERNAL_API_PORT,
+        key: data.INTERNAL_API_KEY,
     },
 };

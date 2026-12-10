@@ -1,10 +1,10 @@
-export function chunkArray(items, size) {
-    if (!Array.isArray(items) || size <= 0) {
-        return [];
+export function chunkArray(array, size) {
+    if (size <= 0) {
+        return [Array.from(array)];
     }
     const chunks = [];
-    for (let i = 0; i < items.length; i += size) {
-        chunks.push(items.slice(i, i + size));
+    for (let i = 0; i < array.length; i += size) {
+        chunks.push(array.slice(i, i + size));
     }
     return chunks;
 }

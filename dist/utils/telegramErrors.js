@@ -1,12 +1,34 @@
-import { HttpError } from 'grammy';
-export function isNetworkError(err) {
-    return (err instanceof HttpError ||
-        String(err?.message || "").includes('Network request for'));
+import { GrammyError, HttpError } from 'grammy';
+function isRecord(value) {
+    return typeof value === 'object' && value !== null;
 }
-;
+export function isNetworkError(err) {
+    if (err instanceof HttpError) {
+        return true;
+    }
+    const message = err instanceof Error
+        ? err.message
+        : isRecord(err) && typeof err.message === 'string'
+            ? err.message
+            : '';
+    return message.includes('Network request for');
+}
 export function isBlockedError(err) {
-    const description = err?.description || err.message || "";
-    return (err?.error_code === 403 ||
+    if (err instanceof GrammyError) {
+        return (err.error_code === 403 ||
+            err.description.includes('Bot was blocked by the user') ||
+            err.description.includes('User is deactivated'));
+    }
+    if (!isRecord(err)) {
+        return false;
+    }
+    const errorCode = typeof err.error_code === 'number' ? err.error_code : undefined;
+    const description = typeof err.description === 'string'
+        ? err.description
+        : typeof err.message === 'string'
+            ? err.message
+            : '';
+    return (errorCode === 403 ||
         description.includes('Bot was blocked by the user') ||
         description.includes('User is deactivated'));
 }

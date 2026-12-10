@@ -1,9 +1,12 @@
-import { env } from './config/env.js';
-import { pool } from './config/db.js';
-import { createBot } from './bot/bot.js';
 import { startInternalApiServer } from './api/server.js';
+import { createBot } from './bot/bot.js';
+import { pool } from './config/db.js';
+import { env } from './config/env.js';
+import { ErrorSeverity, initErrorNotifier, reportError } from './services/error.service.js';
 import { startRetryWorker } from './workers/retry.worker.js';
-import { initErrorNotifier, reportError, ErrorSeverity } from './services/error.service.js';
+function getErrorMessage(err) {
+    return err instanceof Error ? err.message : String(err);
+}
 async function bootstrap() {
     await pool.query('SELECT 1');
     console.log('✅ Connected to PostgreSQL');
@@ -16,46 +19,53 @@ async function bootstrap() {
     ];
     await bot.api.setMyCommands(publicCommands);
     if (env.adminTelegramId) {
-        await bot.api.setMyCommands([
-            ...publicCommands,
-            { command: 'admin', description: '🛠 باز کردن پنل کیبورد مدیریت' },
-        ], {
+        await bot.api.setMyCommands([...publicCommands, { command: 'admin', description: '🛠 باز کردن پنل کیبورد مدیریت' }], {
             scope: {
                 type: 'chat',
                 chat_id: Number(env.adminTelegramId),
             },
         });
     }
-    process.on('unhandledRejection', async (reason) => {
-        await reportError({
+    process.on('unhandledRejection', (reason) => {
+        void reportError({
             context: 'process.unhandledRejection',
             error: reason instanceof Error ? reason : new Error(String(reason)),
             severity: ErrorSeverity.CRITICAL,
         });
     });
-    process.on('uncaughtException', async (err) => {
-        await reportError({
+    process.on('uncaughtException', (err) => {
+        void reportError({
             context: 'process.uncaughtException',
             error: err,
             severity: ErrorSeverity.CRITICAL,
+        }).finally(() => {
+            process.exit(1);
         });
-        process.exit(1);
     });
-    const isWebhookMode = Boolean(env.webhook.url);
+    const webhookUrl = env.webhook.url;
+    let isShuttingDown = false;
     const shutdown = async () => {
+        if (isShuttingDown) {
+            return;
+        }
+        isShuttingDown = true;
         console.log('\n🛑 Shutting down PulseTech Bot...');
         clearInterval(retryTimer);
         apiServer.close();
-        if (!isWebhookMode) {
+        if (!webhookUrl) {
             await bot.stop();
         }
         await pool.end();
         process.exit(0);
     };
-    process.once('SIGINT', shutdown);
-    process.once('SIGTERM', shutdown);
-    if (isWebhookMode) {
-        const fullWebhookUrl = `${env.webhook.url.replace(/\/$/, '')}/webhook`;
+    process.once('SIGINT', () => {
+        void shutdown();
+    });
+    process.once('SIGTERM', () => {
+        void shutdown();
+    });
+    if (webhookUrl) {
+        const fullWebhookUrl = `${webhookUrl.replace(/\/$/, '')}/webhook`;
         await bot.api.setWebhook(fullWebhookUrl, {
             secret_token: env.webhook.secret || undefined,
             drop_pending_updates: false,
@@ -72,6 +82,6 @@ async function bootstrap() {
     }
 }
 bootstrap().catch((err) => {
-    console.error('❌ Fatal startup error:', err.message);
+    console.error('❌ Fatal startup error:', getErrorMessage(err));
     process.exit(1);
 });

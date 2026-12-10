@@ -1,7 +1,26 @@
-import { query } from '../config/db.js';
+import { queryOne } from '../db/query.js';
+const DEFAULT_USER_STATS = {
+    total: 0,
+    active: 0,
+    blocked: 0,
+    unsubscribed: 0,
+    new_24h: 0,
+    new_7d: 0,
+    channel_telegram: 0,
+    channel_email: 0,
+    channel_both: 0,
+};
+const DEFAULT_TOTALS_STATS = {
+    total_newsletters: 0,
+    total_deliveries_sent: 0,
+};
+const DEFAULT_HEALTH_STATS = {
+    errors_24h: 0,
+    warnings_24h: 0,
+};
 export async function getSystemStats() {
-    const [usersRes, latestNewsletterRes, totalsRes, errorsRes] = await Promise.all([
-        query(`
+    const [usersRow, latestNewsletter, totalsRow, healthRow] = await Promise.all([
+        queryOne(`
       SELECT
         COUNT(*)::int AS total,
         COUNT(*) FILTER (WHERE status = 'active')::int AS active,
@@ -14,7 +33,7 @@ export async function getSystemStats() {
         COUNT(*) FILTER (WHERE status = 'active' AND delivery_channel = 'both')::int AS channel_both
       FROM users
     `),
-        query(`
+        queryOne(`
       SELECT
         n.id,
         n.title,
@@ -29,12 +48,12 @@ export async function getSystemStats() {
       ORDER BY n.created_at DESC, n.id DESC
       LIMIT 1
     `),
-        query(`
+        queryOne(`
       SELECT
         (SELECT COUNT(*)::int FROM newsletters) AS total_newsletters,
         (SELECT COUNT(*)::int FROM deliveries WHERE status = 'sent') AS total_deliveries_sent
     `),
-        query(`
+        queryOne(`
       SELECT
         COUNT(*) FILTER (WHERE event_type IN ('error_error', 'error_critical'))::int AS errors_24h,
         COUNT(*) FILTER (WHERE event_type = 'error_warn')::int AS warnings_24h
@@ -42,16 +61,18 @@ export async function getSystemStats() {
       WHERE created_at >= NOW() - INTERVAL '24 hours'
     `),
     ]);
-    const userRow = usersRes.rows[0];
+    const users = usersRow ?? DEFAULT_USER_STATS;
+    const totals = totalsRow ?? DEFAULT_TOTALS_STATS;
+    const health = healthRow ?? DEFAULT_HEALTH_STATS;
     return {
-        users: userRow,
+        users,
         channels: {
-            telegram: userRow.channel_telegram,
-            email: userRow.channel_email,
-            both: userRow.channel_both,
+            telegram: users.channel_telegram,
+            email: users.channel_email,
+            both: users.channel_both,
         },
-        latestNewsletter: latestNewsletterRes.rows[0] || null,
-        totals: totalsRes.rows[0],
-        health: errorsRes.rows[0],
+        latestNewsletter,
+        totals,
+        health,
     };
 }

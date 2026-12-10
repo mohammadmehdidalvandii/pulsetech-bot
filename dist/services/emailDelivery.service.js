@@ -1,11 +1,15 @@
+import { env } from '../config/env.js';
+import { createAppError, externalServiceError } from '../errors/AppError.js';
 import * as deliveryRepo from '../repositories/delivery.repo.js';
 import { buildNewsletterEmail } from './emailTemplate.service.js';
+import { ErrorSeverity, reportError } from './error.service.js';
 import { filterNewsletterForUser } from './splitter.service.js';
-import { reportError, ErrorSeverity } from './error.service.js';
-import { env } from '../config/env.js';
-async function sendEmailViaN8n({ deliveryId, to, subject, html }) {
+async function sendEmailViaN8n({ deliveryId, to, subject, html, }) {
     if (!env.emailWebhook.url) {
-        throw new Error('N8N_EMAIL_WEBHOOK_URL is not configured');
+        throw createAppError('N8N_EMAIL_WEBHOOK_URL is not configured', {
+            statusCode: 500,
+            code: 'CONFIG_ERROR',
+        });
     }
     const headers = {
         'Content-Type': 'application/json',
@@ -14,7 +18,7 @@ async function sendEmailViaN8n({ deliveryId, to, subject, html }) {
         headers['x-webhook-secret'] = env.emailWebhook.secret;
     }
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 15000);
+    const timeout = setTimeout(() => controller.abort(), 15_000);
     try {
         const response = await fetch(env.emailWebhook.url, {
             method: 'POST',
@@ -29,7 +33,10 @@ async function sendEmailViaN8n({ deliveryId, to, subject, html }) {
         });
         if (!response.ok) {
             const errorBody = await response.text().catch(() => '');
-            throw new Error(`n8n webhook responded with ${response.status}: ${errorBody}`);
+            throw externalServiceError('n8n-email-webhook', `Responded with ${response.status}`, {
+                status: response.status,
+                body: errorBody,
+            });
         }
         return await response.json().catch(() => ({ ok: true }));
     }
@@ -74,13 +81,11 @@ export async function deliverNewsletterByEmail(user, newsletter, { force = false
         return { outcome: 'sent' };
     }
     catch (err) {
-        const errorMessage = err?.message || 'Unknown email delivery error';
+        const errorMessage = err instanceof Error ? err.message : 'Unknown email delivery error';
         const retryResult = await deliveryRepo.scheduleRetryOrFail(record.id, record.attempts, errorMessage);
         const isFinalFailure = retryResult.status !== 'pending';
         await reportError({
-            context: isFinalFailure
-                ? 'email_delivery.final_failed'
-                : 'email_delivery.retry_scheduled',
+            context: isFinalFailure ? 'email_delivery.final_failed' : 'email_delivery.retry_scheduled',
             error: err,
             severity: isFinalFailure ? ErrorSeverity.ERROR : ErrorSeverity.WARN,
             notifyAdmin: isFinalFailure,

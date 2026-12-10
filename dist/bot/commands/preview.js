@@ -1,14 +1,29 @@
-import { HttpError } from 'grammy';
 import * as newsletterRepo from '../../repositories/newsletter.repo.js';
+import { ErrorSeverity, reportError } from '../../services/error.service.js';
 import { buildTelegramMessages } from '../../services/splitter.service.js';
-import { reportError, ErrorSeverity } from '../../services/error.service.js';
+import { isNetworkError } from '../../utils/telegramErrors.js';
+import { sleep } from '../../utils/time.js';
 import { isAdmin } from './stats.js';
-function sleep(ms) {
-    return new Promise((resolve) => setTimeout(resolve, ms));
+function isRecord(value) {
+    return typeof value === 'object' && value !== null;
 }
-function isNetworkError(err) {
-    return (err instanceof HttpError ||
-        String(err?.message || '').includes('Network request for'));
+function extractErrorCause(err) {
+    if (!isRecord(err)) {
+        return 'unknown';
+    }
+    if (isRecord(err.cause)) {
+        if (typeof err.cause.code === 'string' || typeof err.cause.code === 'number') {
+            return String(err.cause.code);
+        }
+        if (typeof err.cause.message === 'string') {
+            return err.cause.message;
+        }
+    }
+    if (isRecord(err.error) &&
+        (typeof err.error.code === 'string' || typeof err.error.code === 'number')) {
+        return String(err.error.code);
+    }
+    return 'unknown';
 }
 async function replyWithRetry(ctx, text, extra = {}, maxRetries = 3) {
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
@@ -23,14 +38,16 @@ async function replyWithRetry(ctx, text, extra = {}, maxRetries = 3) {
             throw err;
         }
     }
+    return undefined;
 }
 export async function sendNewsletterPreview(ctx, rawArg = '') {
-    if (!isAdmin(ctx))
+    if (!isAdmin(ctx)) {
         return;
+    }
     let currentChunk = 0;
     let totalChunks = 0;
     try {
-        const cleanArg = String(rawArg || '').trim();
+        const cleanArg = String(rawArg ?? '').trim();
         let newsletter = null;
         if (cleanArg) {
             const newsletterId = Number(cleanArg);
@@ -57,24 +74,29 @@ export async function sendNewsletterPreview(ctx, rawArg = '') {
             `• تعداد کل خبرها: <b>${newsletter.items_count}</b>\n` +
             `• تعداد بخش‌های پیام تلگرام: <b>${messages.length}</b>`, { parse_mode: 'HTML' });
         for (let i = 0; i < messages.length; i++) {
+            const message = messages[i];
+            if (!message) {
+                continue;
+            }
             currentChunk = i + 1;
-            if (i > 0)
+            if (i > 0) {
                 await sleep(1000);
-            await replyWithRetry(ctx, messages[i], {
+            }
+            await replyWithRetry(ctx, message, {
                 parse_mode: 'HTML',
                 link_preview_options: { is_disabled: true },
             });
         }
     }
     catch (err) {
-        const causeMsg = err?.cause?.code || err?.cause?.message || err?.error?.code || 'unknown';
+        const causeMsg = extractErrorCause(err);
         await reportError({
             context: 'telegram.command.preview',
             error: err,
             severity: isNetworkError(err) ? ErrorSeverity.WARN : ErrorSeverity.ERROR,
             meta: {
                 chunk: `${currentChunk}/${totalChunks}`,
-                cause: String(causeMsg),
+                cause: causeMsg,
             },
         });
         await ctx

@@ -1,10 +1,14 @@
-import http from 'node:http';
-import { webhookCallback } from 'grammy';
+import http, { type IncomingMessage, type ServerResponse } from 'node:http';
+import { type Bot, type Context, webhookCallback } from 'grammy';
 import { env } from '../config/env.js';
 import { isAuthorized } from './auth.middleware.js';
 import { handleRequest } from './routes.js';
 
-export function startInternalApiServer(bot) {
+function getErrorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+export function startInternalApiServer<C extends Context = Context>(bot: Bot<C>): http.Server {
   const handleWebhook = env.webhook.url
     ? webhookCallback(bot, 'http', {
         secretToken: env.webhook.secret || undefined,
@@ -13,14 +17,14 @@ export function startInternalApiServer(bot) {
       })
     : null;
 
-  const server = http.createServer(async (req, res) => {
+  const onRequest = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const pathname = req.url?.split('?')[0];
 
     if (handleWebhook && req.method === 'POST' && pathname === '/webhook') {
       try {
         await handleWebhook(req, res);
-      } catch (err) {
-        console.error('❌ Webhook handler error:', err.message);
+      } catch (err: unknown) {
+        console.error('❌ Webhook handler error:', getErrorMessage(err));
         if (!res.headersSent) {
           res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify({ error: 'Webhook processing failed' }));
@@ -36,6 +40,16 @@ export function startInternalApiServer(bot) {
     }
 
     await handleRequest(req, res, bot);
+  };
+
+  const server = http.createServer((req, res) => {
+    void onRequest(req, res).catch((err: unknown) => {
+      console.error('❌ Unhandled server error:', getErrorMessage(err));
+      if (!res.headersSent) {
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: 'Internal Server Error' }));
+      }
+    });
   });
 
   server.listen(env.api.port, () => {
