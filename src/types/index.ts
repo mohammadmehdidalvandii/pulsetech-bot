@@ -7,6 +7,7 @@ export type SingleChannel = 'telegram' | 'email';
 export type UserStatus = 'active' | 'unsubscribed' | 'blocked';
 export type DeliveryStatus = 'pending' | 'sent' | 'failed';
 export type SupportStatus = 'open' | 'answered';
+export type ContentBlock = string;
 
 export interface User {
   id: number;
@@ -20,14 +21,6 @@ export interface User {
   consent_at: Date;
   created_at: Date;
   updated_at: Date;
-}
-
-export interface ContentBlock {
-  category: CategoryKey;
-  title: string;
-  summary: string;
-  url: string;
-  source?: string;
 }
 
 export interface Newsletter {

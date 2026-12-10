@@ -1,19 +1,30 @@
-import * as userRepo from '../repositories/user.repo.js';
+import type { Bot } from 'grammy';
 import { logEvent } from '../repositories/event.repo.js';
+import * as userRepo from '../repositories/user.repo.js';
+import { chunkArray } from '../utils/array.js';
+import { isBlockedError } from '../utils/telegramErrors.js';
 import { sleep } from '../utils/time.js';
-import { isBlockedError } from '../utils/telegramErrors.js'
-import {chunkArray} from '../utils/array.js'
-
 
 const BATCH_SIZE = 10;
 const BATCH_DELAY_MS = 1000;
 
+export interface AdminBroadcastStats {
+  total: number;
+  sent: number;
+  blocked: number;
+  failed: number;
+}
 
+type SingleDeliveryOutcome = 'sent' | 'blocked' | 'failed';
 
 /**
  * Broadcast an admin announcement to all active subscribers
  */
-export async function broadcastAdminMessage(bot, text, adminId) {
+export async function broadcastAdminMessage(
+  bot: Bot,
+  text: string,
+  adminId: string | number,
+): Promise<AdminBroadcastStats> {
   const activeUsers = await userRepo.findAllActive();
   const userBatches = chunkArray(activeUsers, BATCH_SIZE);
 
@@ -27,15 +38,13 @@ export async function broadcastAdminMessage(bot, text, adminId) {
   let blocked = 0;
   let failed = 0;
 
-  for (let i = 0; i < userBatches.length; i++) {
-    const batch = userBatches[i];
-
+  for (const [index, batch] of userBatches.entries()) {
     const results = await Promise.allSettled(
-      batch.map(async (user) => {
+      batch.map(async (user): Promise<SingleDeliveryOutcome> => {
         try {
           await bot.api.sendMessage(user.telegram_id, text);
           return 'sent';
-        } catch (err) {
+        } catch (err: unknown) {
           if (isBlockedError(err)) {
             await userRepo.updateStatus(user.id, 'blocked');
             await logEvent('user_blocked', {
@@ -47,7 +56,7 @@ export async function broadcastAdminMessage(bot, text, adminId) {
           }
           return 'failed';
         }
-      })
+      }),
     );
 
     for (const res of results) {
@@ -60,12 +69,12 @@ export async function broadcastAdminMessage(bot, text, adminId) {
       }
     }
 
-    if (i < userBatches.length - 1) {
+    if (index < userBatches.length - 1) {
       await sleep(BATCH_DELAY_MS);
     }
   }
 
-  const stats = {
+  const stats: AdminBroadcastStats = {
     total: activeUsers.length,
     sent,
     blocked,

@@ -1,15 +1,54 @@
-import * as deliveryRepo from '../repositories/delivery.repo.js';
-import { buildNewsletterEmail } from './emailTemplate.service.js';
-import { filterNewsletterForUser } from './splitter.service.js';
-import { reportError, ErrorSeverity } from './error.service.js';
 import { env } from '../config/env.js';
+import { createAppError, externalServiceError } from '../errors/AppError.js';
+import * as deliveryRepo from '../repositories/delivery.repo.js';
+import type { Newsletter, User } from '../types/index.js';
+import { buildNewsletterEmail } from './emailTemplate.service.js';
+import { ErrorSeverity, reportError } from './error.service.js';
+import { filterNewsletterForUser } from './splitter.service.js';
 
-async function sendEmailViaN8n({ deliveryId, to, subject, html }) {
+export type EmailDeliveryRecipient = Pick<
+  User,
+  'id' | 'email' | 'delivery_channel' | 'subscribed_categories'
+>;
+
+export interface DeliverEmailOptions {
+  force?: boolean;
+}
+
+export type EmailDeliveryOutcome =
+  | 'skipped_channel'
+  | 'skipped_no_email'
+  | 'skipped_no_matching_categories'
+  | 'skipped_duplicate'
+  | 'sent'
+  | 'pending'
+  | 'failed';
+
+export interface EmailDeliveryResult {
+  outcome: EmailDeliveryOutcome;
+}
+
+interface SendEmailPayload {
+  deliveryId: number;
+  to: string;
+  subject: string;
+  html: string;
+}
+
+async function sendEmailViaN8n({
+  deliveryId,
+  to,
+  subject,
+  html,
+}: SendEmailPayload): Promise<unknown> {
   if (!env.emailWebhook.url) {
-    throw new Error('N8N_EMAIL_WEBHOOK_URL is not configured');
+    throw createAppError('N8N_EMAIL_WEBHOOK_URL is not configured', {
+      statusCode: 500,
+      code: 'CONFIG_ERROR',
+    });
   }
 
-  const headers = {
+  const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
 
@@ -18,7 +57,7 @@ async function sendEmailViaN8n({ deliveryId, to, subject, html }) {
   }
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 15000);
+  const timeout = setTimeout(() => controller.abort(), 15_000);
 
   try {
     const response = await fetch(env.emailWebhook.url, {
@@ -35,7 +74,10 @@ async function sendEmailViaN8n({ deliveryId, to, subject, html }) {
 
     if (!response.ok) {
       const errorBody = await response.text().catch(() => '');
-      throw new Error(`n8n webhook responded with ${response.status}: ${errorBody}`);
+      throw externalServiceError('n8n-email-webhook', `Responded with ${response.status}`, {
+        status: response.status,
+        body: errorBody,
+      });
     }
 
     return await response.json().catch(() => ({ ok: true }));
@@ -45,10 +87,10 @@ async function sendEmailViaN8n({ deliveryId, to, subject, html }) {
 }
 
 export async function deliverNewsletterByEmail(
-  user,
-  newsletter,
-  { force = false } = {}
-) {
+  user: EmailDeliveryRecipient,
+  newsletter: Newsletter,
+  { force = false }: DeliverEmailOptions = {},
+): Promise<EmailDeliveryResult> {
   const preferredChannel = user.delivery_channel || 'telegram';
 
   if (!force && preferredChannel !== 'email' && preferredChannel !== 'both') {
@@ -59,10 +101,7 @@ export async function deliverNewsletterByEmail(
     return { outcome: 'skipped_no_email' };
   }
 
-  const filteredNewsletter = filterNewsletterForUser(
-    newsletter,
-    user.subscribed_categories
-  );
+  const filteredNewsletter = filterNewsletterForUser(newsletter, user.subscribed_categories);
 
   if (
     !Array.isArray(filteredNewsletter.content_blocks) ||
@@ -71,20 +110,12 @@ export async function deliverNewsletterByEmail(
     return { outcome: 'skipped_no_matching_categories' };
   }
 
-  let record;
+  let record: deliveryRepo.DeliverySummary;
 
   if (force) {
-    record = await deliveryRepo.resetDeliveryForManualSend(
-      user.id,
-      newsletter.id,
-      'email'
-    );
+    record = await deliveryRepo.resetDeliveryForManualSend(user.id, newsletter.id, 'email');
   } else {
-    const result = await deliveryRepo.createPendingIfNotExists(
-      user.id,
-      newsletter.id,
-      'email'
-    );
+    const result = await deliveryRepo.createPendingIfNotExists(user.id, newsletter.id, 'email');
 
     record = result.record;
 
@@ -107,21 +138,19 @@ export async function deliverNewsletterByEmail(
     await deliveryRepo.markAsSent(record.id, currentAttempt);
 
     return { outcome: 'sent' };
-  } catch (err) {
-    const errorMessage = err?.message || 'Unknown email delivery error';
+  } catch (err: unknown) {
+    const errorMessage = err instanceof Error ? err.message : 'Unknown email delivery error';
 
     const retryResult = await deliveryRepo.scheduleRetryOrFail(
       record.id,
       record.attempts,
-      errorMessage
+      errorMessage,
     );
 
     const isFinalFailure = retryResult.status !== 'pending';
 
     await reportError({
-      context: isFinalFailure
-        ? 'email_delivery.final_failed'
-        : 'email_delivery.retry_scheduled',
+      context: isFinalFailure ? 'email_delivery.final_failed' : 'email_delivery.retry_scheduled',
       error: err,
       severity: isFinalFailure ? ErrorSeverity.ERROR : ErrorSeverity.WARN,
       notifyAdmin: isFinalFailure,
