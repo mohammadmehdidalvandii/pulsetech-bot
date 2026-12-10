@@ -9,7 +9,7 @@ export default tseslint.config(
   ...tseslint.configs.recommendedTypeChecked,
   {
     languageOptions: {
-      parserOptions: {
+      parserOptions: {  
         projectService: {
           allowDefaultProject: ['eslint.config.mjs'],
         },
