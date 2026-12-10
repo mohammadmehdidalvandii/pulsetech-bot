@@ -1,3 +1,5 @@
+import type { User, UserStatus } from '../types/index.js';
+
 export const MESSAGES = {
   WELCOME_NEW: `سلام! به ربات خبری <b>PulseTech</b> خوش آمدید 👋
 
@@ -41,7 +43,7 @@ export const MESSAGES = {
 
 از این پس خبرنامه‌های روزانه رأس ساعت ۰۹:۰۰ صبح برای شما ارسال خواهند شد.`,
 
-HELP: `راهنمای استفاده از ربات خبری <b>PulseTech</b> 📌
+  HELP: `راهنمای استفاده از ربات خبری <b>PulseTech</b> 📌
 
 از دکمه‌های منوی پایین صفحه استفاده کنید:
 - 📊 <b>وضعیت اشتراک</b> — مشاهده وضعیت فعلی اشتراک و ایمیل ثبت‌شده
@@ -64,9 +66,9 @@ HELP: `راهنمای استفاده از ربات خبری <b>PulseTech</b> �
   STATUS_NOT_FOUND: `ℹ️ شما هنوز در <b>PulseTech</b> ثبت‌نام نکرده‌اید.
 
 برای شروع ثبت‌نام دستور /start را ارسال کنید.`,
-};
+} as const;
 
-export function getConsentMessage(email) {
+export function getConsentMessage(email: string): string {
   return `📧 ایمیل شما: <code>${email}</code>
 
 برای تکمیل ثبت‌نام، لطفاً موافقت صریح خود را با موارد زیر اعلام کنید:
@@ -76,16 +78,19 @@ export function getConsentMessage(email) {
 آیا با موارد بالا موافق هستید؟`;
 }
 
-export function formatStatusMessage(user) {
-  const statusMap = {
+export function formatStatusMessage(user: Pick<User, 'status' | 'email'>): string {
+  const statusMap: Record<UserStatus, string> = {
     active: '🟢 فعال',
     unsubscribed: '🔴 لغو اشتراک‌شده',
     blocked: '⛔ مسدودشده',
   };
 
+  const statusLabel = statusMap[user.status] ?? user.status;
+  const emailLabel = user.email ?? 'ثبت نشده';
+
   return `📊 <b>وضعیت اشتراک شما در PulseTech</b>
 
-- وضعیت: ${statusMap[user.status] || user.status}
-- ایمیل ثبت‌شده: <code>${user.email}</code>
+- وضعیت: ${statusLabel}
+- ایمیل ثبت‌شده: <code>${emailLabel}</code>
 - زمان ارسال روزانه: ساعت ۰۹:۰۰ صبح (به وقت تهران)`;
 }

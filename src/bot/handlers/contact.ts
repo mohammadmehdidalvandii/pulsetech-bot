@@ -1,28 +1,31 @@
-
-import { InlineKeyboard } from 'grammy';
+import { type Bot, type Context, InlineKeyboard } from 'grammy';
 import { env } from '../../config/env.js';
-import * as userRepo from '../../repositories/user.repo.js';
 import * as messageRepo from '../../repositories/message.repo.js';
+import * as userRepo from '../../repositories/user.repo.js';
 import { isAdmin } from '../commands/stats.js';
-import {
-  USER_BUTTONS,
-  buildUserKeyboard,
-} from '../keyboards/user.keyboard.js';
+import { buildUserKeyboard, USER_BUTTONS } from '../keyboards/user.keyboard.js';
 
-function escapeHtml(value) {
-  return String(value || '')
+export type ContactStateMap = Map<number, boolean>;
+export type AdminReplyStateMap = Map<number, number>;
+
+function escapeHtml(value: string | number | null | undefined): string {
+  return String(value ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
 }
 
-export function registerContactHandler(
-  bot,
-  contactStates,
-  adminReplyStates
-) {
+export function registerContactHandler<C extends Context = Context>(
+  bot: Bot<C>,
+  contactStates: ContactStateMap,
+  adminReplyStates: AdminReplyStateMap,
+): void {
   // شروع ارسال پیام توسط کاربر
   bot.hears(USER_BUTTONS.CONTACT_ADMIN, async (ctx) => {
+    if (!ctx.from) {
+      return;
+    }
+
     const user = await userRepo.findByTelegramId(ctx.from.id);
 
     if (!user) {
@@ -32,22 +35,32 @@ export function registerContactHandler(
     contactStates.set(ctx.from.id, true);
 
     return ctx.reply(
-      '✉️ لطفاً پیام خود را به صورت متنی ارسال کنید.\n\nبرای لغو، /cancel را بفرستید.'
+      '✉️ لطفاً پیام خود را به صورت متنی ارسال کنید.\n\nبرای لغو، /cancel را بفرستید.',
     );
   });
 
   bot.command('cancel', async (ctx) => {
+    if (!ctx.from) {
+      return;
+    }
+
     const telegramId = ctx.from.id;
 
     const cancelledContact = contactStates.delete(telegramId);
     const cancelledReply = adminReplyStates.delete(telegramId);
 
-    if (!cancelledContact && !cancelledReply) return;
+    if (!cancelledContact && !cancelledReply) {
+      return;
+    }
 
     return ctx.reply('✅ عملیات لغو شد.');
   });
 
   bot.callbackQuery(/^support:reply:(\d+)$/, async (ctx) => {
+    if (!ctx.from) {
+      return;
+    }
+
     if (!isAdmin(ctx)) {
       return ctx.answerCallbackQuery({
         text: 'شما اجازه انجام این عملیات را ندارید.',
@@ -78,9 +91,7 @@ export function registerContactHandler(
 
       await ctx.answerCallbackQuery();
 
-      const username = request.username
-        ? `@${escapeHtml(request.username)}`
-        : 'ندارد';
+      const username = request.username ? `@${escapeHtml(request.username)}` : 'ندارد';
 
       const replyMessage =
         `✉️ <b>پاسخ به درخواست پشتیبانی</b>\n\n` +
@@ -96,7 +107,7 @@ export function registerContactHandler(
       return ctx.reply(replyMessage, {
         parse_mode: 'HTML',
       });
-    } catch (err) {
+    } catch (err: unknown) {
       console.error('❌ Error opening support reply:', err);
 
       return ctx.answerCallbackQuery({
@@ -107,9 +118,14 @@ export function registerContactHandler(
   });
 
   bot.on('message:text', async (ctx, next) => {
-    const telegramId = ctx.from.id;
+    if (!ctx.from) {
+      return next();
+    }
 
-    if (!adminReplyStates.has(telegramId)) {
+    const telegramId = ctx.from.id;
+    const messageId = adminReplyStates.get(telegramId);
+
+    if (messageId === undefined) {
       return next();
     }
 
@@ -128,47 +144,44 @@ export function registerContactHandler(
       return ctx.reply('لطفاً متن پاسخ را وارد کنید.');
     }
 
-    const messageId = adminReplyStates.get(telegramId);
-
     try {
       const request = await messageRepo.findMessageById(messageId);
 
       if (!request || request.status !== 'open') {
         adminReplyStates.delete(telegramId);
 
-        return ctx.reply(
-          '⚠️ این درخواست دیگر قابل پاسخ‌گویی نیست.'
-        );
+        return ctx.reply('⚠️ این درخواست دیگر قابل پاسخ‌گویی نیست.');
       }
 
       await bot.api.sendMessage(request.telegram_id, reply);
 
-      const answered = await messageRepo.answerMessage(
-        messageId,
-        reply
-      );
+      const answered = await messageRepo.answerMessage(messageId, reply);
 
       adminReplyStates.delete(telegramId);
 
       if (!answered) {
         return ctx.reply(
-          '⚠️ پیام ارسال شد، اما ثبت پاسخ در دیتابیس انجام نشد. وضعیت درخواست را بررسی کنید.'
+          '⚠️ پیام ارسال شد، اما ثبت پاسخ در دیتابیس انجام نشد. وضعیت درخواست را بررسی کنید.',
         );
       }
 
       return ctx.reply(
-        `✅ پاسخ با موفقیت برای کاربر ارسال شد.\nدرخواست شماره ${messageId} بسته شد.`
+        `✅ پاسخ با موفقیت برای کاربر ارسال شد.\nدرخواست شماره ${messageId} بسته شد.`,
       );
-    } catch (err) {
+    } catch (err: unknown) {
       console.error('❌ Admin reply error:', err);
 
       return ctx.reply(
-        '⚠️ ارسال پاسخ با مشکل مواجه شد. درخواست همچنان در حالت انتظار است. لطفاً وضعیت ارسال را بررسی کنید.'
+        '⚠️ ارسال پاسخ با مشکل مواجه شد. درخواست همچنان در حالت انتظار است. لطفاً وضعیت ارسال را بررسی کنید.',
       );
     }
   });
 
   bot.on('message:text', async (ctx, next) => {
+    if (!ctx.from) {
+      return next();
+    }
+
     const telegramId = ctx.from.id;
 
     if (!contactStates.has(telegramId)) {
@@ -194,19 +207,12 @@ export function registerContactHandler(
       }
 
       if (!env.adminTelegramId) {
-        return ctx.reply(
-          '⚠️ امکان ارسال پیام به پشتیبانی در حال حاضر وجود ندارد.'
-        );
+        return ctx.reply('⚠️ امکان ارسال پیام به پشتیبانی در حال حاضر وجود ندارد.');
       }
 
-      const savedMessage = await messageRepo.createMessage(
-        user.id,
-        message
-      );
+      const savedMessage = await messageRepo.createMessage(user.id, message);
 
-      const username = user.username
-        ? `@${escapeHtml(user.username)}`
-        : 'ندارد';
+      const username = user.username ? `@${escapeHtml(user.username)}` : 'ندارد';
 
       const adminMessage =
         `📩 <b>پیام جدید از کاربر</b>\n\n` +
@@ -218,17 +224,13 @@ export function registerContactHandler(
 
       const keyboard = new InlineKeyboard().text(
         '✉️ پاسخ به کاربر',
-        `support:reply:${savedMessage.id}`
+        `support:reply:${savedMessage.id}`,
       );
 
-      await bot.api.sendMessage(
-        env.adminTelegramId,
-        adminMessage,
-        {
-          parse_mode: 'HTML',
-          reply_markup: keyboard,
-        }
-      );
+      await bot.api.sendMessage(env.adminTelegramId, adminMessage, {
+        parse_mode: 'HTML',
+        reply_markup: keyboard,
+      });
 
       contactStates.delete(telegramId);
 
@@ -236,14 +238,12 @@ export function registerContactHandler(
         '✅ پیام شما با موفقیت برای پشتیبانی ارسال شد. پس از بررسی، پاسخ دریافت خواهید کرد.',
         {
           reply_markup: buildUserKeyboard(user.status === 'active'),
-        }
+        },
       );
-    } catch (err) {
+    } catch (err: unknown) {
       console.error('❌ Contact message error:', err);
 
-      return ctx.reply(
-        '⚠️ هنگام ارسال پیام مشکلی رخ داد. لطفاً دوباره تلاش کنید.'
-      );
+      return ctx.reply('⚠️ هنگام ارسال پیام مشکلی رخ داد. لطفاً دوباره تلاش کنید.');
     }
   });
 }

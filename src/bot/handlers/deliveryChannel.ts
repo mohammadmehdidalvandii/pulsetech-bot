@@ -1,15 +1,29 @@
-import { InlineKeyboard } from 'grammy';
+import { type Bot, type Context, InlineKeyboard } from 'grammy';
 import { findByTelegramId, updateDeliveryChannel } from '../../repositories/user.repo.js';
+import type { DeliveryChannel, User } from '../../types/index.js';
 import { USER_BUTTONS } from '../keyboards/user.keyboard.js';
 
-const CHANNEL_LABELS = {
+const CHANNEL_LABELS: Record<DeliveryChannel, string> = {
   telegram: '📱 فقط تلگرام',
   email: '📧 فقط ایمیل',
   both: '📱📧 هر دو (تلگرام + ایمیل)',
 };
 
-function buildChannelInlineKeyboard(currentChannel = 'telegram') {
-  const getLabel = (key) =>
+const VALID_CHANNELS: readonly DeliveryChannel[] = ['telegram', 'email', 'both'];
+
+function isDeliveryChannel(value: string): value is DeliveryChannel {
+  return (VALID_CHANNELS as readonly string[]).includes(value);
+}
+
+function escapeHtml(value: string | null | undefined): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function buildChannelInlineKeyboard(currentChannel: DeliveryChannel = 'telegram'): InlineKeyboard {
+  const getLabel = (key: DeliveryChannel): string =>
     currentChannel === key ? `✅ ${CHANNEL_LABELS[key]}` : CHANNEL_LABELS[key];
 
   return new InlineKeyboard()
@@ -20,18 +34,21 @@ function buildChannelInlineKeyboard(currentChannel = 'telegram') {
     .text(getLabel('both'), 'channel:both');
 }
 
-function buildChannelMessage(user) {
-  const currentLabel = CHANNEL_LABELS[user.delivery_channel] || CHANNEL_LABELS.telegram;
+function buildChannelMessage(user: Pick<User, 'email' | 'delivery_channel'>): string {
+  const currentLabel = CHANNEL_LABELS[user.delivery_channel] ?? CHANNEL_LABELS.telegram;
+  const safeEmail = user.email ? `<code>${escapeHtml(user.email)}</code>` : 'ثبت نشده';
+
   return (
     `<b>📬 تنظیم کانال دریافت خبرنامه</b>\n\n` +
-    `ایمیل ثبت‌شده: <code>${user.email}</code>\n` +
+    `ایمیل ثبت‌شده: ${safeEmail}\n` +
     `وضعیت فعلی: <b>${currentLabel}</b>\n\n` +
     `از گزینه‌های زیر انتخاب کنید خبرنامه روزانه برایتان کجا ارسال شود:`
   );
 }
 
-function buildChannelConfirmationText(user) {
+function buildChannelConfirmationText(user: Pick<User, 'email' | 'delivery_channel'>): string {
   const channel = user.delivery_channel;
+  const safeEmail = escapeHtml(user.email);
 
   if (channel === 'telegram') {
     return (
@@ -45,19 +62,23 @@ function buildChannelConfirmationText(user) {
     return (
       `✅ <b>کانال دریافت خبرنامه تغییر کرد</b>\n\n` +
       `وضعیت فعلی: <b>📧 فقط ایمیل</b>\n` +
-      `از این پس خبرنامه روزانه فقط به ایمیل <code>${user.email}</code> ارسال می‌شود.`
+      `از این پس خبرنامه روزانه فقط به ایمیل <code>${safeEmail}</code> ارسال می‌شود.`
     );
   }
 
   return (
     `✅ <b>کانال دریافت خبرنامه تغییر کرد</b>\n\n` +
     `وضعیت فعلی: <b>📱📧 هر دو (تلگرام + ایمیل)</b>\n` +
-    `از این پس خبرنامه روزانه هم در تلگرام و هم به ایمیل <code>${user.email}</code> ارسال می‌شود.`
+    `از این پس خبرنامه روزانه هم در تلگرام و هم به ایمیل <code>${safeEmail}</code> ارسال می‌شود.`
   );
 }
 
-export function registerDeliveryChannelHandler(bot) {
+export function registerDeliveryChannelHandler<C extends Context = Context>(bot: Bot<C>): void {
   bot.hears(USER_BUTTONS.DELIVERY_CHANNEL, async (ctx) => {
+    if (!ctx.from) {
+      return;
+    }
+
     const user = await findByTelegramId(ctx.from.id);
     if (!user) {
       await ctx.reply('شما هنوز در ربات ثبت‌نام نکرده‌اید. لطفاً دستور /start را ارسال کنید.');
@@ -76,8 +97,12 @@ export function registerDeliveryChannelHandler(bot) {
       return next();
     }
 
+    if (!ctx.from) {
+      return;
+    }
+
     const selectedChannel = data.replace('channel:', '');
-    if (!['telegram', 'email', 'both'].includes(selectedChannel)) {
+    if (!isDeliveryChannel(selectedChannel)) {
       await ctx.answerCallbackQuery({ text: 'گزینه نامعتبر است.', show_alert: true });
       return;
     }
@@ -96,6 +121,10 @@ export function registerDeliveryChannelHandler(bot) {
     }
 
     const updatedUser = await updateDeliveryChannel(ctx.from.id, selectedChannel);
+    if (!updatedUser) {
+      await ctx.answerCallbackQuery({ text: 'خطا در به‌روزرسانی تنظیمات.', show_alert: true });
+      return;
+    }
 
     await ctx.editMessageText(buildChannelMessage(updatedUser), {
       parse_mode: 'HTML',

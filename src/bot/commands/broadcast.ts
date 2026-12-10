@@ -1,24 +1,25 @@
-import { env } from '../../config/env.js';
+import type { Bot, Context } from 'grammy';
 import { broadcastAdminMessage } from '../../services/adminMessage.service.js';
-import { reportError, ErrorSeverity } from '../../services/error.service.js';
+import { ErrorSeverity, reportError } from '../../services/error.service.js';
+import { isAdmin } from './stats.js';
 
 let isBroadcasting = false;
 
-function isAdmin(ctx) {
-  const senderId = String(ctx.from?.id || '');
-  const adminId = String(env.adminTelegramId || '').trim();
-  return Boolean(adminId && senderId === adminId);
+function getErrorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
 }
 
-export function registerBroadcastCommand(bot) {
+export function registerBroadcastCommand<C extends Context = Context>(bot: Bot<C>): void {
   bot.hears(/^\/broadcast(?:@\w+)?(?:\s+([\s\S]+))?$/i, async (ctx) => {
-    if (!isAdmin(ctx)) return;
+    if (!isAdmin(ctx) || !ctx.from) {
+      return;
+    }
 
-    const messageText = (ctx.match?.[1] || '').trim();
+    const messageText = (ctx.match?.[1] ?? '').trim();
     if (!messageText) {
       await ctx.reply(
         '⚠️ متن پیام همگانی را بعد از دستور بنویسید.\n\nنمونه:\n<code>/broadcast سلام به همه همراهان پالس‌تک!</code>',
-        { parse_mode: 'HTML' }
+        { parse_mode: 'HTML' },
       );
       return;
     }
@@ -32,9 +33,11 @@ export function registerBroadcastCommand(bot) {
     const chatId = ctx.chat.id;
     const adminTelegramId = ctx.from.id;
 
-    await ctx.reply('⏳ ارسال پیام همگانی در پس‌زمینه شروع شد. گزارش نهایی پس از اتمام ارسال می‌شود...');
+    await ctx.reply(
+      '⏳ ارسال پیام همگانی در پس‌زمینه شروع شد. گزارش نهایی پس از اتمام ارسال می‌شود...',
+    );
 
-    broadcastAdminMessage(bot, messageText, adminTelegramId)
+    void broadcastAdminMessage(bot as unknown as Bot, messageText, adminTelegramId)
       .then(async (stats) => {
         await bot.api.sendMessage(
           chatId,
@@ -43,17 +46,17 @@ export function registerBroadcastCommand(bot) {
             `✅ ارسال موفق: <b>${stats.sent}</b>\n` +
             `🚫 بلاک کرده: <b>${stats.blocked}</b>\n` +
             `⚠️ خطای ارسال: <b>${stats.failed}</b>`,
-          { parse_mode: 'HTML' }
+          { parse_mode: 'HTML' },
         );
       })
-      .catch(async (err) => {
+      .catch(async (err: unknown) => {
         await reportError({
           context: 'telegram.command.broadcast.background',
           error: err,
           severity: ErrorSeverity.ERROR,
         });
         await bot.api
-          .sendMessage(chatId, `❌ خطا در ارسال همگانی: ${err.message}`)
+          .sendMessage(chatId, `❌ خطا در ارسال همگانی: ${getErrorMessage(err)}`)
           .catch(() => {});
       })
       .finally(() => {

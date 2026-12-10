@@ -1,12 +1,18 @@
-import { InlineKeyboard } from 'grammy';
+import { type Bot, type Context, InlineKeyboard } from 'grammy';
 import {
   ALLOWED_CATEGORIES,
   findByTelegramId,
   updateSubscribedCategories,
 } from '../../repositories/user.repo.js';
+import type { Category } from '../../types/index.js';
 import { USER_BUTTONS } from '../keyboards/user.keyboard.js';
 
-export const CATEGORY_OPTIONS = [
+export interface CategoryOption {
+  key: Category;
+  label: string;
+}
+
+export const CATEGORY_OPTIONS: readonly CategoryOption[] = [
   { key: 'ai', label: '🤖 مدل‌ها و اخبار AI' },
   { key: 'frontend', label: '🎨 فرانت‌اند و وب' },
   { key: 'backend', label: '⚙️ بک‌اند و دیتابیس' },
@@ -15,21 +21,24 @@ export const CATEGORY_OPTIONS = [
   { key: 'tools', label: '🛠️ ابزارهای توسعه' },
 ];
 
-function normalizeCategories(rawCategories) {
+function isAllowedCategory(value: string): value is Category {
+  return (ALLOWED_CATEGORIES as readonly string[]).includes(value);
+}
+
+function normalizeCategories(rawCategories: readonly Category[] | null | undefined): Category[] {
   if (!Array.isArray(rawCategories) || rawCategories.length === 0) {
     return [...ALLOWED_CATEGORIES];
   }
-  return rawCategories;
+  return [...rawCategories];
 }
 
-function formatSelectedList(selectedKeys) {
-  return CATEGORY_OPTIONS
-    .filter((c) => selectedKeys.includes(c.key))
+function formatSelectedList(selectedKeys: readonly Category[]): string {
+  return CATEGORY_OPTIONS.filter((c) => selectedKeys.includes(c.key))
     .map((c) => `• ${c.label}`)
     .join('\n');
 }
 
-function buildCategoriesInlineKeyboard(selectedKeys) {
+function buildCategoriesInlineKeyboard(selectedKeys: readonly Category[]): InlineKeyboard {
   const kb = new InlineKeyboard();
 
   for (const cat of CATEGORY_OPTIONS) {
@@ -37,13 +46,12 @@ function buildCategoriesInlineKeyboard(selectedKeys) {
     kb.text(`${isChecked ? '✅' : '⬜'} ${cat.label}`, `cat_toggle:${cat.key}`).row();
   }
 
-  kb.text('☑️ انتخاب همه', 'cat_all')
-    .text('✔️ ثبت و بستن', 'cat_done');
+  kb.text('☑️ انتخاب همه', 'cat_all').text('✔️ ثبت و بستن', 'cat_done');
 
   return kb;
 }
 
-function buildCategoriesMessage(selectedKeys) {
+function buildCategoriesMessage(selectedKeys: readonly Category[]): string {
   const activeCount = selectedKeys.length;
   const activeList = formatSelectedList(selectedKeys);
 
@@ -55,7 +63,7 @@ function buildCategoriesMessage(selectedKeys) {
   );
 }
 
-function buildCategoriesConfirmationText(selectedKeys) {
+function buildCategoriesConfirmationText(selectedKeys: readonly Category[]): string {
   const activeList = formatSelectedList(selectedKeys);
 
   return (
@@ -66,8 +74,12 @@ function buildCategoriesConfirmationText(selectedKeys) {
   );
 }
 
-export function registerCategoriesHandler(bot) {
-  const openCategoriesMenu = async (ctx) => {
+export function registerCategoriesHandler<C extends Context = Context>(bot: Bot<C>): void {
+  const openCategoriesMenu = async (ctx: C): Promise<void> => {
+    if (!ctx.from) {
+      return;
+    }
+
     const user = await findByTelegramId(ctx.from.id);
     if (!user) {
       await ctx.reply('شما هنوز در ربات ثبت‌نام نکرده‌اید. لطفاً دستور /start را ارسال کنید.');
@@ -91,6 +103,10 @@ export function registerCategoriesHandler(bot) {
       return next();
     }
 
+    if (!ctx.from) {
+      return;
+    }
+
     const existingUser = await findByTelegramId(ctx.from.id);
     if (!existingUser) {
       await ctx.answerCallbackQuery({ text: 'حساب کاربری پیدا نشد.', show_alert: true });
@@ -102,15 +118,20 @@ export function registerCategoriesHandler(bot) {
     // ۱. تغییر وضعیت یک دسته (Multi-Select Toggle)
     if (data.startsWith('cat_toggle:')) {
       const targetKey = data.replace('cat_toggle:', '');
-      const targetOption = CATEGORY_OPTIONS.find((c) => c.key === targetKey);
 
-      if (!targetOption || !ALLOWED_CATEGORIES.includes(targetKey)) {
+      if (!isAllowedCategory(targetKey)) {
         await ctx.answerCallbackQuery({ text: 'دسته‌بندی نامعتبر است.', show_alert: true });
         return;
       }
 
-      let nextSelected;
-      let actionFeedback;
+      const targetOption = CATEGORY_OPTIONS.find((c) => c.key === targetKey);
+      if (!targetOption) {
+        await ctx.answerCallbackQuery({ text: 'دسته‌بندی نامعتبر است.', show_alert: true });
+        return;
+      }
+
+      let nextSelected: Category[];
+      let actionFeedback: string;
 
       if (currentSelected.includes(targetKey)) {
         if (currentSelected.length === 1) {
@@ -128,7 +149,7 @@ export function registerCategoriesHandler(bot) {
       }
 
       const updatedUser = await updateSubscribedCategories(ctx.from.id, nextSelected);
-      const savedCategories = normalizeCategories(updatedUser.subscribed_categories);
+      const savedCategories = normalizeCategories(updatedUser?.subscribed_categories);
 
       await ctx.editMessageText(buildCategoriesMessage(savedCategories), {
         parse_mode: 'HTML',
@@ -147,7 +168,7 @@ export function registerCategoriesHandler(bot) {
       }
 
       const updatedUser = await updateSubscribedCategories(ctx.from.id, ALLOWED_CATEGORIES);
-      const savedCategories = normalizeCategories(updatedUser.subscribed_categories);
+      const savedCategories = normalizeCategories(updatedUser?.subscribed_categories);
 
       await ctx.editMessageText(buildCategoriesMessage(savedCategories), {
         parse_mode: 'HTML',
@@ -160,10 +181,9 @@ export function registerCategoriesHandler(bot) {
 
     // ۳. ثبت و بستن منو + ارسال پیام تأیید تغییر در چت
     if (data === 'cat_done') {
-      await ctx.editMessageText(
-        `🗂 <b>منوی تنظیم دسته‌بندی‌ها بسته شد.</b>`,
-        { parse_mode: 'HTML' }
-      );
+      await ctx.editMessageText(`🗂 <b>منوی تنظیم دسته‌بندی‌ها بسته شد.</b>`, {
+        parse_mode: 'HTML',
+      });
 
       await ctx.answerCallbackQuery({ text: 'تنظیمات ثبت شد ✔️' });
 

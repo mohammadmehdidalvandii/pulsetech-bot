@@ -1,22 +1,26 @@
+import type { Bot, Context } from 'grammy';
 import { env } from '../../config/env.js';
 import { getSystemStats } from '../../repositories/stats.repo.js';
-import { reportError, ErrorSeverity } from '../../services/error.service.js';
+import { ErrorSeverity, reportError } from '../../services/error.service.js';
 
-export function isAdmin(ctx) {
-  const senderId = String(ctx.from?.id || '');
-  const adminId = String(env.adminTelegramId || '').trim();
+export function isAdmin(ctx: Context): boolean {
+  const senderId = String(ctx.from?.id ?? '');
+  const adminId = String(env.adminTelegramId ?? '').trim();
   return Boolean(adminId && senderId === adminId);
 }
 
-function escapeHtml(text) {
-  return String(text || '')
+function escapeHtml(text: string | null | undefined): string {
+  return String(text ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
 }
 
-function formatTehranDate(dateValue) {
-  if (!dateValue) return 'نامشخص';
+function formatTehranDate(dateValue: Date | string | null | undefined): string {
+  if (!dateValue) {
+    return 'نامشخص';
+  }
+
   try {
     return new Intl.DateTimeFormat('fa-IR', {
       timeZone: 'Asia/Tehran',
@@ -28,8 +32,10 @@ function formatTehranDate(dateValue) {
   }
 }
 
-export async function sendStatsReport(ctx) {
-  if (!isAdmin(ctx)) return;
+export async function sendStatsReport(ctx: Context): Promise<void> {
+  if (!isAdmin(ctx)) {
+    return;
+  }
 
   try {
     const { users, channels, latestNewsletter, totals, health } = await getSystemStats();
@@ -64,7 +70,7 @@ export async function sendStatsReport(ctx) {
       `• خطاهای ۲۴ ساعت اخیر: 🚨 <b>${health.errors_24h}</b> | ⚠️ <b>${health.warnings_24h}</b>`;
 
     await ctx.reply(report, { parse_mode: 'HTML' });
-  } catch (err) {
+  } catch (err: unknown) {
     await reportError({
       context: 'telegram.command.stats',
       error: err,
@@ -74,6 +80,6 @@ export async function sendStatsReport(ctx) {
   }
 }
 
-export function registerStatsCommand(bot) {
+export function registerStatsCommand<C extends Context = Context>(bot: Bot<C>): void {
   bot.command('stats', sendStatsReport);
 }

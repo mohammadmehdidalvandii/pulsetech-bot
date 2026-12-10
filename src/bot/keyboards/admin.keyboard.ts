@@ -7,9 +7,11 @@ export const ADMIN_BUTTONS = {
   TEST_ERROR: '🧪 تست خطای سیستم',
   SWITCH_TO_USER: '👤 منوی کاربر',
   CLOSE: '❌ بستن پنل ادمین',
-};
+} as const;
 
-export function buildAdminKeyboard() {
+export type AdminButtonLabel = (typeof ADMIN_BUTTONS)[keyof typeof ADMIN_BUTTONS];
+
+export function buildAdminKeyboard(): Keyboard {
   return new Keyboard()
     .text(ADMIN_BUTTONS.STATS)
     .text(ADMIN_BUTTONS.PREVIEW)
