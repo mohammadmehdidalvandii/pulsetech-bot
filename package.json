@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "",
   "main": "dist/index.js",
-"scripts": {
+  "scripts": {
     "dev": "tsx watch src/index.js",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/index.js",
@@ -12,7 +12,10 @@
     "format": "prettier --write \"src/**/*.ts\" \"tests/**/*.ts\"",
     "format:check": "prettier --check \"src/**/*.ts\" \"tests/**/*.ts\" --no-error-on-unmatched-pattern",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "migrate:up": "node-pg-migrate up",
+    "migrate:down": "node-pg-migrate down",
+    "migrate:create": "node-pg-migrate create --migration-file-language sql"
   },
   "keywords": [],
   "author": "",
@@ -22,6 +25,7 @@
     "dotenv": "^18.0.10",
     "grammy": "^1.48.0",
     "https-proxy-agent": "^9.1.0",
+    "node-pg-migrate": "^9.0.1",
     "pg": "^8.23.1",
     "zod": "^4.6.7"
   },
