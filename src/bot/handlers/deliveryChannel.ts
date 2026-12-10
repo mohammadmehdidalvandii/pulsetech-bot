@@ -3,7 +3,7 @@ import { findByTelegramId, updateDeliveryChannel } from '../../repositories/user
 import type { DeliveryChannel, User } from '../../types/index.js';
 import { USER_BUTTONS } from '../keyboards/user.keyboard.js';
 
-const CHANNEL_LABELS: Record<DeliveryChannel, string> = {
+export const CHANNEL_LABELS: Record<DeliveryChannel, string> = {
   telegram: '📱 فقط تلگرام',
   email: '📧 فقط ایمیل',
   both: '📱📧 هر دو (تلگرام + ایمیل)',
@@ -11,7 +11,7 @@ const CHANNEL_LABELS: Record<DeliveryChannel, string> = {
 
 const VALID_CHANNELS: readonly DeliveryChannel[] = ['telegram', 'email', 'both'];
 
-function isDeliveryChannel(value: string): value is DeliveryChannel {
+export function isDeliveryChannel(value: string): value is DeliveryChannel {
   return (VALID_CHANNELS as readonly string[]).includes(value);
 }
 
@@ -22,21 +22,38 @@ function escapeHtml(value: string | null | undefined): string {
     .replace(/>/g, '&gt;');
 }
 
-function buildChannelInlineKeyboard(currentChannel: DeliveryChannel = 'telegram'): InlineKeyboard {
+export function buildChannelInlineKeyboard(
+  currentChannel: DeliveryChannel = 'telegram',
+  isOnboarding = false,
+): InlineKeyboard {
+  const prefix = isOnboarding ? 'onb_channel' : 'channel';
   const getLabel = (key: DeliveryChannel): string =>
-    currentChannel === key ? `✅ ${CHANNEL_LABELS[key]}` : CHANNEL_LABELS[key];
+    !isOnboarding && currentChannel === key ? `✅ ${CHANNEL_LABELS[key]}` : CHANNEL_LABELS[key];
 
   return new InlineKeyboard()
-    .text(getLabel('telegram'), 'channel:telegram')
+    .text(getLabel('telegram'), `${prefix}:telegram`)
     .row()
-    .text(getLabel('email'), 'channel:email')
+    .text(getLabel('email'), `${prefix}:email`)
     .row()
-    .text(getLabel('both'), 'channel:both');
+    .text(getLabel('both'), `${prefix}:both`);
 }
 
-function buildChannelMessage(user: Pick<User, 'email' | 'delivery_channel'>): string {
-  const currentLabel = CHANNEL_LABELS[user.delivery_channel] ?? CHANNEL_LABELS.telegram;
+export function buildChannelMessage(
+  user: Pick<User, 'email' | 'delivery_channel'>,
+  isOnboarding = false,
+): string {
   const safeEmail = user.email ? `<code>${escapeHtml(user.email)}</code>` : 'ثبت نشده';
+
+  if (isOnboarding) {
+    return (
+      `✅ <b>دسته‌بندی‌های شما ثبت شد! (مرحله ۲ از ۲)</b>\n` +
+      `<b>📬 تنظیم کانال دریافت خبرنامه</b>\n\n` +
+      `ایمیل ثبت‌شده: ${safeEmail}\n\n` +
+      `انتخاب کنید خبرنامه روزانه برایتان از چه طریقی ارسال شود:`
+    );
+  }
+
+  const currentLabel = CHANNEL_LABELS[user.delivery_channel] ?? CHANNEL_LABELS.telegram;
 
   return (
     `<b>📬 تنظیم کانال دریافت خبرنامه</b>\n\n` +

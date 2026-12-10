@@ -17,11 +17,11 @@ export const CATEGORY_OPTIONS: readonly CategoryOption[] = [
   { key: 'tools', label: '🛠️ ابزارهای توسعه' },
 ];
 
-function isAllowedCategory(value: string): value is CategoryKey {
+export function isAllowedCategory(value: string): value is CategoryKey {
   return (CATEGORY_KEYS as readonly string[]).includes(value);
 }
 
-function normalizeCategories(
+export function normalizeCategories(
   rawCategories: ReadonlyArray<CategoryKey> | null | undefined,
 ): CategoryKey[] {
   if (!rawCategories || rawCategories.length === 0) {
@@ -36,25 +36,38 @@ function formatSelectedList(selectedKeys: readonly CategoryKey[]): string {
     .join('\n');
 }
 
-function buildCategoriesInlineKeyboard(selectedKeys: readonly CategoryKey[]): InlineKeyboard {
+export function buildCategoriesInlineKeyboard(
+  selectedKeys: readonly CategoryKey[],
+  isOnboarding = false,
+): InlineKeyboard {
+  const prefix = isOnboarding ? 'onb_cat' : 'cat';
   const kb = new InlineKeyboard();
 
   for (const cat of CATEGORY_OPTIONS) {
     const isChecked = selectedKeys.includes(cat.key);
-    kb.text(`${isChecked ? '✅' : '⬜'} ${cat.label}`, `cat_toggle:${cat.key}`).row();
+    kb.text(`${isChecked ? '✅' : '⬜'} ${cat.label}`, `${prefix}_toggle:${cat.key}`).row();
   }
 
-  kb.text('☑️ انتخاب همه', 'cat_all').text('✔️ ثبت و بستن', 'cat_done');
+  kb.text('☑️ انتخاب همه', `${prefix}_all`).text(
+    isOnboarding ? '➡️ ثبت و مرحله بعد' : '✔️ ثبت و بستن',
+    isOnboarding ? 'onb_cat_next' : 'cat_done',
+  );
 
   return kb;
 }
 
-function buildCategoriesMessage(selectedKeys: readonly CategoryKey[]): string {
+export function buildCategoriesMessage(
+  selectedKeys: readonly CategoryKey[],
+  isOnboarding = false,
+): string {
   const activeCount = selectedKeys.length;
   const activeList = formatSelectedList(selectedKeys);
+  const header = isOnboarding
+    ? `✅ <b>ایمیل شما تایید شد! (مرحله ۱ از ۲)</b>\n<b>🗂 تنظیم دسته‌بندی‌های خبرنامه</b>`
+    : `<b>🗂 تنظیم دسته‌بندی‌های خبرنامه</b>`;
 
   return (
-    `<b>🗂 تنظیم دسته‌بندی‌های خبرنامه</b>\n\n` +
+    `${header}\n\n` +
     `دسته‌های انتخابی فعلی شما (<b>${activeCount} از ${CATEGORY_OPTIONS.length}</b>):\n` +
     `${activeList}\n\n` +
     `روی هر گزینه بزنید تا فعال یا غیرفعال شود:`
@@ -113,7 +126,6 @@ export function registerCategoriesHandler<C extends Context = Context>(bot: Bot<
 
     const currentSelected = normalizeCategories(existingUser.subscribed_categories);
 
-    // ۱. تغییر وضعیت یک دسته (Multi-Select Toggle)
     if (data.startsWith('cat_toggle:')) {
       const targetKey = data.replace('cat_toggle:', '');
 
@@ -158,7 +170,6 @@ export function registerCategoriesHandler<C extends Context = Context>(bot: Bot<
       return;
     }
 
-    // ۲. انتخاب همه با یک کلیک
     if (data === 'cat_all') {
       if (currentSelected.length === CATEGORY_KEYS.length) {
         await ctx.answerCallbackQuery({ text: 'همه دسته‌بندی‌ها از قبل فعال هستند ✅' });
@@ -177,7 +188,6 @@ export function registerCategoriesHandler<C extends Context = Context>(bot: Bot<
       return;
     }
 
-    // ۳. ثبت و بستن منو + ارسال پیام تأیید تغییر در چت
     if (data === 'cat_done') {
       await ctx.editMessageText(`🗂 <b>منوی تنظیم دسته‌بندی‌ها بسته شد.</b>`, {
         parse_mode: 'HTML',
