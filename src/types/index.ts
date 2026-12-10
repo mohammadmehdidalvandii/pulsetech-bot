@@ -44,12 +44,12 @@ export interface DeliveryRecord {
   newsletter_id: number;
   channel: SingleChannel;
   status: DeliveryStatus;
-  retry_count: number;
+  attempts: number;
   next_retry_at: Date | null;
   last_error: string | null;
   sent_at: Date | null;
   created_at: Date;
-  updated_at: Date;
+  updated_at?: Date;
 }
 
 export interface SupportMessage {
