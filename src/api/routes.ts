@@ -82,7 +82,11 @@ export async function handleRequest<C extends Context = Context>(
       }
 
       let newsletterId: number | undefined;
-      if (body.newsletter_id !== undefined && body.newsletter_id !== null && body.newsletter_id !== '') {
+      if (
+        body.newsletter_id !== undefined &&
+        body.newsletter_id !== null &&
+        body.newsletter_id !== ''
+      ) {
         const parsedId = Number(body.newsletter_id);
         if (!Number.isInteger(parsedId) || parsedId <= 0) {
           sendJson(res, 400, { success: false, error: 'newsletter_id must be a positive integer' });
