@@ -1,9 +1,11 @@
 import { queryMany, queryOne } from '../db/query.js';
 import { createAppError, validationError } from '../errors/AppError.js';
 import {
+  ALLOWED_DELIVERY_HOURS,
   CATEGORY_KEYS,
   type CategoryKey,
   type DeliveryChannel,
+  type PreferredHour,
   type User,
   type UserStatus,
 } from '../types/index.js';
@@ -13,7 +15,9 @@ const ALLOWED_CHANNELS: readonly DeliveryChannel[] = ['telegram', 'email', 'both
 
 const USER_SELECT_COLUMNS = `
   id, telegram_id, username, email, status, delivery_channel,
-  subscribed_categories, consent_given, consent_at, created_at, updated_at
+  subscribed_categories, preferred_hour, last_sent_date,
+  summary_daily_limit, summary_used_today, summary_last_reset,
+  referred_by, consent_given, consent_at, created_at, updated_at
 `;
 
 export interface CreateUserInput {
@@ -21,11 +25,20 @@ export interface CreateUserInput {
   username?: string | null;
   email: string;
   deliveryChannel?: DeliveryChannel;
+  preferredHour?: PreferredHour;
+  referredBy?: string | number | null;
 }
 
 export type ActiveUser = Pick<
   User,
-  'id' | 'telegram_id' | 'username' | 'email' | 'delivery_channel' | 'subscribed_categories'
+  | 'id'
+  | 'telegram_id'
+  | 'username'
+  | 'email'
+  | 'delivery_channel'
+  | 'subscribed_categories'
+  | 'preferred_hour'
+  | 'last_sent_date'
 >;
 
 export async function findById(id: number): Promise<User | null> {
@@ -47,13 +60,30 @@ export async function existsByEmail(email: string): Promise<boolean> {
 }
 
 export async function createUser(input: CreateUserInput): Promise<User> {
-  const { telegramId, username = null, email, deliveryChannel = 'telegram' } = input;
+  const {
+    telegramId,
+    username = null,
+    email,
+    deliveryChannel = 'telegram',
+    preferredHour = 9,
+    referredBy = null,
+  } = input;
 
   const user = await queryOne<User>(
-    `INSERT INTO users (telegram_id, username, email, status, delivery_channel, consent_given, consent_at)
-     VALUES ($1, $2, LOWER($3), 'active', $4, TRUE, NOW())
+    `INSERT INTO users (
+       telegram_id, username, email, status, delivery_channel,
+       preferred_hour, referred_by, consent_given, consent_at
+     )
+     VALUES ($1, $2, LOWER($3), 'active', $4, $5, $6, TRUE, NOW())
      RETURNING ${USER_SELECT_COLUMNS}`,
-    [String(telegramId), username, email, deliveryChannel],
+    [
+      String(telegramId),
+      username,
+      email,
+      deliveryChannel,
+      preferredHour,
+      referredBy !== null ? String(referredBy) : null,
+    ],
   );
 
   if (!user) {
@@ -96,6 +126,23 @@ export async function updateDeliveryChannel(
   );
 }
 
+export async function updatePreferredHour(
+  telegramId: string | number,
+  hour: number,
+): Promise<Pick<User, 'id' | 'telegram_id' | 'email' | 'preferred_hour'> | null> {
+  if (!Number.isInteger(hour) || !(ALLOWED_DELIVERY_HOURS as readonly number[]).includes(hour)) {
+    throw validationError(`Invalid preferred hour: ${hour}`, { hour });
+  }
+
+  return queryOne<Pick<User, 'id' | 'telegram_id' | 'email' | 'preferred_hour'>>(
+    `UPDATE users
+     SET preferred_hour = $1, updated_at = NOW()
+     WHERE telegram_id = $2
+     RETURNING id, telegram_id, email, preferred_hour`,
+    [hour, String(telegramId)],
+  );
+}
+
 export async function updateSubscribedCategories(
   telegramId: string | number,
   categories: readonly string[],
@@ -123,9 +170,40 @@ export async function updateSubscribedCategories(
 
 export async function findAllActive(): Promise<ActiveUser[]> {
   return queryMany<ActiveUser>(
-    `SELECT id, telegram_id, username, email, delivery_channel, subscribed_categories
+    `SELECT id, telegram_id, username, email, delivery_channel,
+            subscribed_categories, preferred_hour, last_sent_date
      FROM users
      WHERE status = 'active'
      ORDER BY id ASC`,
+  );
+}
+
+export async function findActiveByHour(hour: number): Promise<ActiveUser[]> {
+  if (!Number.isInteger(hour) || hour < 0 || hour > 23) {
+    throw validationError(`Invalid hour filter: ${hour}`, { hour });
+  }
+
+  return queryMany<ActiveUser>(
+    `SELECT id, telegram_id, username, email, delivery_channel,
+            subscribed_categories, preferred_hour, last_sent_date
+     FROM users
+     WHERE status = 'active'
+       AND preferred_hour = $1
+       AND (last_sent_date IS NULL OR last_sent_date < CURRENT_DATE)
+     ORDER BY id ASC`,
+    [hour],
+  );
+}
+
+export async function markNewsletterSentToday(userIds: readonly number[]): Promise<void> {
+  if (userIds.length === 0) {
+    return;
+  }
+
+  await queryOne(
+    `UPDATE users
+     SET last_sent_date = CURRENT_DATE, updated_at = NOW()
+     WHERE id = ANY($1::int[])`,
+    [userIds],
   );
 }

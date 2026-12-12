@@ -8,6 +8,13 @@ CREATE TABLE IF NOT EXISTS users (
     CHECK (delivery_channel IN ('telegram', 'email', 'both')),
   subscribed_categories TEXT[] NOT NULL
     DEFAULT ARRAY['ai', 'frontend', 'backend', 'devops', 'security', 'tools'],
+  preferred_hour SMALLINT NOT NULL DEFAULT 9
+    CHECK (preferred_hour >= 0 AND preferred_hour <= 23),
+  last_sent_date DATE,
+  summary_daily_limit SMALLINT NOT NULL DEFAULT 1,
+  summary_used_today SMALLINT NOT NULL DEFAULT 0,
+  summary_last_reset DATE DEFAULT CURRENT_DATE,
+  referred_by BIGINT,
   consent_given BOOLEAN NOT NULL DEFAULT TRUE,
   consent_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -15,6 +22,9 @@ CREATE TABLE IF NOT EXISTS users (
 );
 
 CREATE INDEX IF NOT EXISTS idx_users_status ON users(status);
+CREATE INDEX IF NOT EXISTS idx_users_active_hour
+  ON users (preferred_hour)
+  WHERE status = 'active';
 
 CREATE TABLE IF NOT EXISTS newsletters (
   id SERIAL PRIMARY KEY,
@@ -23,6 +33,22 @@ CREATE TABLE IF NOT EXISTS newsletters (
   items_count INT NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE TABLE IF NOT EXISTS sent_articles (
+  id SERIAL PRIMARY KEY,
+  newsletter_id INT REFERENCES newsletters(id) ON DELETE SET NULL,
+  newsletter_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  category VARCHAR(32) NOT NULL,
+  title TEXT NOT NULL,
+  summary TEXT NOT NULL,
+  url TEXT NOT NULL,
+  ai_deep_summary TEXT,
+  helpful_count INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_sent_articles_date
+  ON sent_articles (newsletter_date);
 
 CREATE TABLE IF NOT EXISTS deliveries (
   id SERIAL PRIMARY KEY,
@@ -61,6 +87,7 @@ CREATE TABLE IF NOT EXISTS support_messages (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   answered_at TIMESTAMPTZ
 );
+
 CREATE INDEX IF NOT EXISTS idx_support_messages_user
   ON support_messages(user_id);
 CREATE INDEX IF NOT EXISTS idx_support_messages_status

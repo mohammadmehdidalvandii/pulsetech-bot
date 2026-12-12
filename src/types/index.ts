@@ -9,6 +9,9 @@ export type DeliveryStatus = 'pending' | 'sent' | 'failed';
 export type SupportStatus = 'open' | 'answered';
 export type ContentBlock = string;
 
+export const ALLOWED_DELIVERY_HOURS = [9, 11, 13, 15, 17, 19, 21] as const;
+export type PreferredHour = number;
+
 export interface User {
   id: number;
   telegram_id: string; // node-postgres returns BIGINT as string by default
@@ -17,10 +20,29 @@ export interface User {
   status: UserStatus;
   delivery_channel: DeliveryChannel;
   subscribed_categories: CategoryKey[];
+  preferred_hour: PreferredHour;
+  last_sent_date: Date | string | null;
+  summary_daily_limit: number;
+  summary_used_today: number;
+  summary_last_reset: Date | string | null;
+  referred_by: string | null;
   consent_given: boolean;
   consent_at: Date;
   created_at: Date;
   updated_at: Date;
+}
+
+export interface SentArticle {
+  id: number;
+  newsletter_id: number | null;
+  newsletter_date: Date | string;
+  category: CategoryKey;
+  title: string;
+  summary: string;
+  url: string;
+  ai_deep_summary: string | null;
+  helpful_count: number;
+  created_at: Date;
 }
 
 export interface Newsletter {

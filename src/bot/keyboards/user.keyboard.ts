@@ -1,10 +1,12 @@
 import { InlineKeyboard, Keyboard } from 'grammy';
+import { ALLOWED_DELIVERY_HOURS } from '../../types/index.js';
 
 export const USER_BUTTONS = {
   STATUS: '📊 وضعیت اشتراک',
   LATEST_NEWS: '📰 آخرین خبرنامه',
   DELIVERY_CHANNEL: '📬 کانال دریافت',
   CATEGORIES: '🗂 دسته‌بندی‌ها',
+  DELIVERY_HOUR: '⏰ ساعت دریافت',
   STOP: '🔕 لغو اشتراک',
   START_AGAIN: '🔔 فعال‌سازی مجدد',
   HELP: '📌 راهنما',
@@ -20,7 +22,8 @@ export function buildUserKeyboard(isActive = true): Keyboard {
     .row()
     .text(USER_BUTTONS.DELIVERY_CHANNEL)
     .text(USER_BUTTONS.CATEGORIES)
-    .row();
+    .row()
+    .text(USER_BUTTONS.DELIVERY_HOUR);
 
   if (isActive) {
     kb.text(USER_BUTTONS.STOP);
@@ -28,7 +31,25 @@ export function buildUserKeyboard(isActive = true): Keyboard {
     kb.text(USER_BUTTONS.START_AGAIN);
   }
 
-  return kb.text(USER_BUTTONS.HELP).row().text(USER_BUTTONS.CONTACT_ADMIN).resized().persistent();
+  return kb.row().text(USER_BUTTONS.HELP).text(USER_BUTTONS.CONTACT_ADMIN).resized().persistent();
+}
+
+export function buildDeliveryHourKeyboard(currentHour: number): InlineKeyboard {
+  const kb = new InlineKeyboard();
+
+  ALLOWED_DELIVERY_HOURS.forEach((hour, index) => {
+    const formattedHour = `${String(hour).padStart(2, '0')}:00`;
+    const isSelected = hour === currentHour;
+    const label = isSelected ? `✅ ${formattedHour}` : `🕒 ${formattedHour}`;
+
+    kb.text(label, `set_hour:${hour}`);
+
+    if (index === 2 || index === 5) {
+      kb.row();
+    }
+  });
+
+  return kb;
 }
 
 export function buildShareNewsletterKeyboard(botUsername?: string): InlineKeyboard | undefined {
@@ -38,7 +59,7 @@ export function buildShareNewsletterKeyboard(botUsername?: string): InlineKeyboa
 
   const botUrl = `https://t.me/${botUsername}`;
   const shareText =
-    'هر روز صبح رأس ساعت ۹، خلاصه مهم‌ترین اخبار برنامه‌نویسی، هوش مصنوعی و تکنولوژی رو از ۶۰ منبع معتبر تو تلگرام و ایمیل می‌گیرم. پیشنهاد می‌کنم عضو شی 👇';
+    'هر روز خلاصه مهم‌ترین اخبار برنامه‌نویسی، هوش مصنوعی و تکنولوژی رو از منابع معتبر تو تلگرام و ایمیل می‌گیرم. پیشنهاد می‌کنم عضو شی 👇';
 
   const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(botUrl)}&text=${encodeURIComponent(shareText)}`;
 

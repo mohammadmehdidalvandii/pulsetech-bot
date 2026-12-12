@@ -13,10 +13,16 @@ const NO_NEWS_MESSAGE = '📰 امروز خبر جدیدی تا این لحظه 
 const BATCH_SIZE = 10;
 const BATCH_DELAY_MS = 1000;
 
+export interface BroadcastOptions {
+  hour?: number;
+}
+
 export interface BroadcastStats extends Record<string, unknown> {
   newsletter_id: number;
   newsletter_title: string;
+  target_hour?: number;
   published_news_items: number;
+  targeted_subscribers: number;
   active_subscribers: number;
   new_subscribers_today: number;
   successful_deliveries: number;
@@ -47,25 +53,32 @@ type NoNewsOutcome = 'sent' | 'blocked' | 'failed';
 export async function broadcastNewsletter<C extends Context = Context>(
   bot: Bot<C>,
   newsletterId: number,
+  options: BroadcastOptions = {},
 ): Promise<BroadcastStats> {
   const newsletter = await newsletterRepo.findById(newsletterId);
   if (!newsletter) {
     throw new Error(`Newsletter with ID ${newsletterId} not found`);
   }
 
-  const activeUsers = await userRepo.findAllActive();
+  const targetUsers =
+    options.hour !== undefined
+      ? await userRepo.findActiveByHour(options.hour)
+      : await userRepo.findAllActive();
 
   await logEvent('broadcast_started', {
     newsletter_id: newsletter.id,
-    target_users: activeUsers.length,
+    target_hour: options.hour ?? null,
+    target_users: targetUsers.length,
     batch_size: BATCH_SIZE,
   });
 
   const stats: BroadcastStats = {
     newsletter_id: newsletter.id,
     newsletter_title: newsletter.title,
+    ...(options.hour !== undefined ? { target_hour: options.hour } : {}),
     published_news_items: newsletter.items_count,
-    active_subscribers: activeUsers.length,
+    targeted_subscribers: targetUsers.length,
+    active_subscribers: targetUsers.length,
     new_subscribers_today: 0,
     successful_deliveries: 0,
     failed_deliveries: 0,
@@ -77,7 +90,8 @@ export async function broadcastNewsletter<C extends Context = Context>(
     email_retry_scheduled: 0,
   };
 
-  const userBatches = chunkArray(activeUsers, BATCH_SIZE);
+  const deliveredUserIds: number[] = [];
+  const userBatches = chunkArray(targetUsers, BATCH_SIZE);
 
   for (let i = 0; i < userBatches.length; i++) {
     const batch = userBatches[i];
@@ -91,13 +105,13 @@ export async function broadcastNewsletter<C extends Context = Context>(
           deliverNewsletterToUser(bot as unknown as Bot, user, newsletter),
           deliverNewsletterByEmail(user, newsletter),
         ]);
-        return { telegramRes, emailRes };
+        return { userId: user.id, telegramRes, emailRes };
       }),
     );
 
     for (const res of results) {
       if (res.status === 'fulfilled') {
-        const { telegramRes, emailRes } = res.value;
+        const { userId, telegramRes, emailRes } = res.value;
 
         if (telegramRes.outcome === 'sent') stats.successful_deliveries++;
         else if (telegramRes.outcome === 'blocked') stats.blocked_subscribers++;
@@ -108,6 +122,10 @@ export async function broadcastNewsletter<C extends Context = Context>(
         if (emailRes.outcome === 'sent') stats.email_sent++;
         else if (emailRes.outcome === 'pending') stats.email_retry_scheduled++;
         else if (emailRes.outcome === 'failed') stats.email_failed++;
+
+        if (telegramRes.outcome === 'sent' || emailRes.outcome === 'sent') {
+          deliveredUserIds.push(userId);
+        }
       } else {
         stats.failed_deliveries++;
       }
@@ -116,6 +134,10 @@ export async function broadcastNewsletter<C extends Context = Context>(
     if (i < userBatches.length - 1) {
       await sleep(BATCH_DELAY_MS);
     }
+  }
+
+  if (deliveredUserIds.length > 0) {
+    await userRepo.markNewsletterSentToday(deliveredUserIds);
   }
 
   const summaryRes = await query<SummaryRow>(`

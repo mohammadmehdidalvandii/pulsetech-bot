@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Bot, Context } from 'grammy';
+import * as newsletterRepo from '../repositories/newsletter.repo.js';
 import { broadcastNewsletter, broadcastNoNews } from '../services/broadcast.service.js';
 import { ErrorSeverity, reportError } from '../services/error.service.js';
 
@@ -43,6 +44,19 @@ function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
   });
 }
 
+function parseOptionalHour(rawHour: unknown): number | undefined {
+  if (rawHour === undefined || rawHour === null || rawHour === '') {
+    return undefined;
+  }
+
+  const parsed = Number(rawHour);
+  if (!Number.isInteger(parsed) || parsed < 0 || parsed > 23) {
+    throw new Error('hour must be an integer between 0 and 23');
+  }
+
+  return parsed;
+}
+
 export async function handleRequest<C extends Context = Context>(
   req: IncomingMessage,
   res: ServerResponse,
@@ -58,11 +72,46 @@ export async function handleRequest<C extends Context = Context>(
   if (method === 'POST' && url === '/internal/broadcast') {
     try {
       const body = await readJsonBody(req);
-      const newsletterId = Number(body.newsletter_id);
 
-      if (!newsletterId || Number.isNaN(newsletterId)) {
-        sendJson(res, 400, { error: 'newsletter_id is required and must be a number' });
+      let targetHour: number | undefined;
+      try {
+        targetHour = parseOptionalHour(body.hour);
+      } catch (validationErr: unknown) {
+        sendJson(res, 400, { success: false, error: getErrorMessage(validationErr) });
         return;
+      }
+
+      let newsletterId: number | undefined;
+      if (body.newsletter_id !== undefined && body.newsletter_id !== null && body.newsletter_id !== '') {
+        const parsedId = Number(body.newsletter_id);
+        if (!Number.isInteger(parsedId) || parsedId <= 0) {
+          sendJson(res, 400, { success: false, error: 'newsletter_id must be a positive integer' });
+          return;
+        }
+        newsletterId = parsedId;
+      }
+
+      if (newsletterId === undefined) {
+        if (targetHour === undefined) {
+          sendJson(res, 400, {
+            success: false,
+            error: 'Either newsletter_id or hour (0-23) is required',
+          });
+          return;
+        }
+
+        const todayNewsletter = await newsletterRepo.findLatestToday();
+        if (!todayNewsletter) {
+          sendJson(res, 200, {
+            success: true,
+            skipped: true,
+            hour: targetHour,
+            message: 'No newsletter published today to broadcast',
+          });
+          return;
+        }
+
+        newsletterId = todayNewsletter.id;
       }
 
       if (activeBroadcastNewsletterId !== null) {
@@ -79,12 +128,16 @@ export async function handleRequest<C extends Context = Context>(
         success: true,
         accepted: true,
         newsletter_id: newsletterId,
+        ...(targetHour !== undefined ? { hour: targetHour } : {}),
         message: 'Broadcast queued and running in background',
       });
 
-      void broadcastNewsletter(bot as unknown as Bot, newsletterId)
+      void broadcastNewsletter(bot as unknown as Bot, newsletterId, { hour: targetHour })
         .then((stats) => {
-          console.log(`✅ Background broadcast #${newsletterId} completed:`, stats);
+          console.log(
+            `✅ Background broadcast #${newsletterId} (hour=${targetHour ?? 'all'}) completed:`,
+            stats,
+          );
         })
         .catch(async (err: unknown) => {
           console.error(`❌ Background broadcast #${newsletterId} failed:`, err);
@@ -92,7 +145,7 @@ export async function handleRequest<C extends Context = Context>(
             context: 'api.internal.broadcast.background',
             error: err,
             severity: ErrorSeverity.CRITICAL,
-            meta: { newsletterId },
+            meta: { newsletterId, targetHour },
           });
         })
         .finally(() => {

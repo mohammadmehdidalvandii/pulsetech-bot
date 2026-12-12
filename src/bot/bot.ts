@@ -20,6 +20,7 @@ import {
   registerContactHandler,
 } from './handlers/contact.js';
 import { registerDeliveryChannelHandler } from './handlers/deliveryChannel.js';
+import { registerDeliveryHourHandler } from './handlers/deliveryHour.js';
 import {
   type PendingRegistrationMap,
   registerRegistrationHandler,
@@ -88,6 +89,7 @@ export function createBot(): Bot {
   registerAdminPanel(bot);
 
   registerDeliveryChannelHandler(bot);
+  registerDeliveryHourHandler(bot);
   registerCategoriesHandler(bot);
   registerContactHandler(bot, contactStates, adminReplyStates);
   registerRegistrationHandler(bot, pendingRegistrations);
