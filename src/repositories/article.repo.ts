@@ -64,3 +64,14 @@ export async function saveDeepSummary(
     [deepSummary, articleId],
   );
 }
+
+export async function incrementHelpfulCount(articleId: number): Promise<number> {
+  const updated = await queryOne<{ helpful_count: number }>(
+    `UPDATE sent_articles
+     SET helpful_count = helpful_count + 1
+     WHERE id = $1
+     RETURNING helpful_count`,
+    [articleId],
+  );
+  return updated?.helpful_count ?? 0;
+}

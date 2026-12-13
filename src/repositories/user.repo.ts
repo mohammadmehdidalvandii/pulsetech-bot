@@ -389,3 +389,38 @@ export async function markNewsletterSentToday(userIds: readonly number[]): Promi
     [userIds],
   );
 }
+
+export async function refundSummaryCredit(
+  telegramId: string | number,
+  source: 'daily' | 'star',
+): Promise<void> {
+  if (source === 'daily') {
+    await queryOne(
+      `UPDATE users
+       SET summary_used_today = GREATEST(0, summary_used_today - 1),
+           updated_at = NOW()
+       WHERE telegram_id = $1`,
+      [String(telegramId)],
+    );
+    return;
+  }
+
+  await queryOne(
+    `UPDATE users
+     SET stars_balance = stars_balance + 1,
+         updated_at = NOW()
+     WHERE telegram_id = $1`,
+    [String(telegramId)],
+  );
+}
+
+export async function incrementNewslettersReceived(userId: number): Promise<void> {
+  await queryOne(
+    `UPDATE users
+     SET last_sent_date = CURRENT_DATE,
+         newsletters_received = newsletters_received + 1,
+         updated_at = NOW()
+     WHERE id = $1`,
+    [userId],
+  );
+}

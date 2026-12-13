@@ -28,6 +28,9 @@ export const envSchema = z.object({
   N8N_EMAIL_WEBHOOK_URL: optionalUrl,
   N8N_EMAIL_WEBHOOK_SECRET: optionalNonEmpty,
 
+  N8N_SUMMARY_WEBHOOK_URL: optionalUrl,
+  N8N_SUMMARY_WEBHOOK_SECRET: optionalNonEmpty,
+
   DB_HOST: z.string().min(1, 'DB_HOST is required'),
   DB_PORT: z.coerce.number().int().positive().default(5432),
   POSTGRES_DB: z.string().min(1, 'POSTGRES_DB is required'),

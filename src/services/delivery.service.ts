@@ -1,5 +1,5 @@
 import type { Bot } from 'grammy';
-import { buildShareNewsletterKeyboard, buildUserKeyboard } from '../bot/keyboards/user.keyboard.js';
+import { buildUserKeyboard } from '../bot/keyboards/user.keyboard.js';
 import * as deliveryRepo from '../repositories/delivery.repo.js';
 import { logEvent } from '../repositories/event.repo.js';
 import * as userRepo from '../repositories/user.repo.js';
@@ -7,7 +7,11 @@ import type { Newsletter, User } from '../types/index.js';
 import { isBlockedError, isNetworkError } from '../utils/telegramErrors.js';
 import { sleep } from '../utils/time.js';
 import { ErrorSeverity, reportError } from './error.service.js';
-import { buildTelegramMessages, filterNewsletterForUser } from './splitter.service.js';
+import {
+  buildTelegramChunks,
+  ensureArticlesForNewsletter,
+  filterNewsletterForUser,
+} from './splitter.service.js';
 
 export type TelegramDeliveryRecipient = Pick<
   User,
@@ -53,9 +57,7 @@ async function sendChunkWithRetry(
   isLastChunk = false,
   maxRetries = 2,
 ): Promise<void> {
-  const lastChunkMarkup = isLastChunk
-    ? (buildShareNewsletterKeyboard(bot.botInfo?.username) ?? buildUserKeyboard(true))
-    : undefined;
+  const lastChunkMarkup = isLastChunk ? buildUserKeyboard(true) : undefined;
 
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
@@ -110,20 +112,36 @@ export async function deliverNewsletterToUser(
     }
   }
 
-  const messages = buildTelegramMessages(filteredNewsletter);
+  if (!bot.botInfo) {
+    await bot.init().catch(() => {});
+  }
+
+  const storedArticles = await ensureArticlesForNewsletter(newsletter).catch((err: unknown) => {
+    console.warn('⚠️ Failed to parse newsletter articles:', extractTelegramErrorMessage(err));
+    return [];
+  });
+
+  const chunks = buildTelegramChunks(
+    filteredNewsletter,
+    storedArticles,
+    bot.botInfo?.username,
+  );
   const currentAttempt = record.attempts + 1;
 
   try {
-    for (const [index, text] of messages.entries()) {
+    for (const [index, chunk] of chunks.entries()) {
       if (index > 0) {
         await sleep(400);
       }
 
-      const isLastChunk = index === messages.length - 1;
-      await sendChunkWithRetry(bot, user.telegram_id, text, isLastChunk);
+      const isLastChunk = index === chunks.length - 1;
+      await sendChunkWithRetry(bot, user.telegram_id, chunk.text, isLastChunk);
     }
 
     await deliveryRepo.markAsSent(record.id, currentAttempt);
+    if (!force) {
+      await userRepo.incrementNewslettersReceived(user.id).catch(() => {});
+    }
 
     return { outcome: 'sent' };
   } catch (err: unknown) {

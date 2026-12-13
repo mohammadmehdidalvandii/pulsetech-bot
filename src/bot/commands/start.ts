@@ -1,6 +1,7 @@
 import type { Bot, Context } from 'grammy';
 import { logEvent } from '../../repositories/event.repo.js';
 import * as userRepo from '../../repositories/user.repo.js';
+import { executeDeepSummaryForUser } from '../handlers/deepSummary.js';
 import type { PendingRegistrationMap } from '../handlers/registration.js';
 import { buildUserKeyboard, USER_BUTTONS } from '../keyboards/user.keyboard.js';
 import { MESSAGES } from '../messages.js';
@@ -9,9 +10,20 @@ function getErrorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+function extractSummaryArticleId(ctx: Context): number | undefined {
+  const rawMatch = typeof ctx.match === 'string' ? ctx.match.trim() : '';
+  const match = rawMatch.match(/^sum_(\d+)$/);
+  if (!match?.[1]) {
+    return undefined;
+  }
+
+  const parsed = Number(match[1]);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
+}
+
 function extractReferralCode(ctx: Context): string | undefined {
   const rawMatch = typeof ctx.match === 'string' ? ctx.match.trim() : '';
-  if (!rawMatch) {
+  if (!rawMatch || rawMatch.startsWith('sum_')) {
     return undefined;
   }
 
@@ -33,6 +45,20 @@ export function registerStartCommand<C extends Context = Context>(
     }
 
     const telegramId = ctx.from.id;
+    const summaryArticleId = extractSummaryArticleId(ctx);
+
+    if (summaryArticleId !== undefined) {
+      try {
+        await executeDeepSummaryForUser(ctx, summaryArticleId);
+      } catch (err: unknown) {
+        const message = getErrorMessage(err);
+        console.error('❌ Error in /start deep summary:', message);
+        await logEvent('db_error', { command: '/start_sum', error: message });
+        await ctx.reply('⚠️ خطایی در پردازش خلاصه‌سازی هوشمند رخ داد. لطفاً دوباره تلاش کنید.');
+      }
+      return;
+    }
+
     const referralCode = extractReferralCode(ctx);
 
     try {

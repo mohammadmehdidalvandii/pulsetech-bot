@@ -1,4 +1,5 @@
-import type { CategoryKey, Newsletter } from '../types/index.js';
+import * as articleRepo from '../repositories/article.repo.js';
+import type { CategoryKey, Newsletter, SentArticle } from '../types/index.js';
 
 const MAX_TELEGRAM_LENGTH = 3900;
 
@@ -18,8 +19,24 @@ const CATEGORY_HEADER_MAP: readonly CategoryHeaderRule[] = [
 
 type DetectedCategory = CategoryKey | 'unknown';
 
+export interface ParsedNewsletterItem {
+  category: CategoryKey;
+  title: string;
+  summary: string;
+  url: string;
+}
+
+export interface TelegramMessageChunk {
+  text: string;
+  articles: SentArticle[];
+}
+
+function stripDirectionalMarks(text: string): string {
+  return text.replace(/[\u200e\u200f\u202a-\u202e]/g, '').trim();
+}
+
 function detectCategoryKeyFromHeader(blockText: string): DetectedCategory | null {
-  const trimmed = blockText.trim();
+  const trimmed = stripDirectionalMarks(blockText);
   const isHeader =
     !trimmed.includes('\n') && !trimmed.includes('<a ') && /^<b>.*<\/b>$/i.test(trimmed);
 
@@ -36,6 +53,94 @@ function detectCategoryKeyFromHeader(blockText: string): DetectedCategory | null
   }
 
   return 'unknown';
+}
+
+function stripTags(input: string): string {
+  return stripDirectionalMarks(input.replace(/<[^>]+>/g, ''))
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function extractUrlFromBlock(blockText: string): string | null {
+  const match = blockText.match(/<a\s+[^>]*href=["']([^"']+)["'][^>]*>/i);
+  return match?.[1]?.trim() ?? null;
+}
+
+function parseArticleFromBlock(
+  blockText: string,
+  currentCategory: CategoryKey,
+): ParsedNewsletterItem | null {
+  const url = extractUrlFromBlock(blockText);
+  if (!url) {
+    return null;
+  }
+
+  const boldTitleMatch = blockText.match(/<b>([\s\S]*?)<\/b>/i);
+  const anchorTextMatch = blockText.match(/<a\s+[^>]*>([\s\S]*?)<\/a>/i);
+
+  const rawTitle = boldTitleMatch?.[1] ?? anchorTextMatch?.[1] ?? 'خبر فناوری';
+  const title = stripTags(rawTitle).slice(0, 300) || 'خبر فناوری';
+
+  const withoutAnchor = blockText.replace(/(?:🔗\s*)?<a\s+[^>]*>[\s\S]*?<\/a>/gi, '');
+  const withoutTitle = boldTitleMatch
+    ? withoutAnchor.replace(boldTitleMatch[0], '')
+    : withoutAnchor;
+  const cleanedSummary = stripTags(withoutTitle)
+    .replace(/^🔹\s*/, '')
+    .trim();
+  const summary = cleanedSummary || title;
+
+  return {
+    category: currentCategory,
+    title,
+    summary,
+    url,
+  };
+}
+
+export async function ensureArticlesForNewsletter(newsletter: Newsletter): Promise<SentArticle[]> {
+  const existing = await articleRepo.findArticlesByNewsletterId(newsletter.id);
+  if (existing.length > 0) {
+    return existing;
+  }
+
+  const blocks = Array.isArray(newsletter.content_blocks) ? newsletter.content_blocks : [];
+  let currentCategory: CategoryKey = 'ai';
+  const createdArticles: SentArticle[] = [];
+
+  for (const rawBlock of blocks) {
+    const blockText = String(rawBlock).trim();
+    if (!blockText) {
+      continue;
+    }
+
+    const detectedCat = detectCategoryKeyFromHeader(blockText);
+    if (detectedCat !== null) {
+      if (detectedCat !== 'unknown') {
+        currentCategory = detectedCat;
+      }
+      continue;
+    }
+
+    const parsed = parseArticleFromBlock(blockText, currentCategory);
+    if (!parsed) {
+      continue;
+    }
+
+    const saved = await articleRepo.createSentArticle({
+      newsletterId: newsletter.id,
+      category: parsed.category,
+      title: parsed.title,
+      summary: parsed.summary,
+      url: parsed.url,
+    });
+
+    if (saved) {
+      createdArticles.push(saved);
+    }
+  }
+
+  return createdArticles;
 }
 
 export function filterNewsletterForUser(
@@ -71,18 +176,39 @@ export function filterNewsletterForUser(
   };
 }
 
-export function buildTelegramMessages(
+function formatBlockWithSummaryLink(
+  cleanBlock: string,
+  matchedArticle: SentArticle | undefined,
+  botUsername?: string,
+): string {
+  if (!matchedArticle || !botUsername) {
+    return cleanBlock;
+  }
+
+  const deepLink = `https://t.me/${botUsername}?start=sum_${matchedArticle.id}`;
+  return `${cleanBlock}\n✨ <a href="${deepLink}">خلاصه‌سازی هوشمند</a>`;
+}
+
+export function buildTelegramChunks(
   newsletter: Pick<Newsletter, 'title' | 'content_blocks'>,
-): string[] {
+  articles: readonly SentArticle[] = [],
+  botUsername?: string,
+): TelegramMessageChunk[] {
   const header = `📰 <b>${newsletter.title}</b>\n\n`;
   const blocks = Array.isArray(newsletter.content_blocks) ? newsletter.content_blocks : [];
 
   if (blocks.length === 0) {
-    return [header.trim()];
+    return [{ text: header.trim(), articles: [] }];
   }
 
-  const messages: string[] = [];
+  const articlesByUrl = new Map<string, SentArticle>();
+  for (const article of articles) {
+    articlesByUrl.set(article.url, article);
+  }
+
+  const chunks: TelegramMessageChunk[] = [];
   let currentMessage = header;
+  let currentArticles: SentArticle[] = [];
 
   for (const block of blocks) {
     const cleanBlock = String(block).trim();
@@ -90,19 +216,33 @@ export function buildTelegramMessages(
       continue;
     }
 
-    if (currentMessage.length + cleanBlock.length + 2 > MAX_TELEGRAM_LENGTH) {
+    const blockUrl = extractUrlFromBlock(cleanBlock);
+    const matchedArticle = blockUrl ? articlesByUrl.get(blockUrl) : undefined;
+    const formattedBlock = formatBlockWithSummaryLink(cleanBlock, matchedArticle, botUsername);
+
+    if (currentMessage.length + formattedBlock.length + 2 > MAX_TELEGRAM_LENGTH) {
       if (currentMessage.trim().length > 0) {
-        messages.push(currentMessage.trim());
+        chunks.push({ text: currentMessage.trim(), articles: currentArticles });
       }
-      currentMessage = `${cleanBlock}\n\n`;
+      currentMessage = `${formattedBlock}\n\n`;
+      currentArticles = matchedArticle ? [matchedArticle] : [];
     } else {
-      currentMessage += `${cleanBlock}\n\n`;
+      currentMessage += `${formattedBlock}\n\n`;
+      if (matchedArticle) {
+        currentArticles.push(matchedArticle);
+      }
     }
   }
 
   if (currentMessage.trim().length > 0) {
-    messages.push(currentMessage.trim());
+    chunks.push({ text: currentMessage.trim(), articles: currentArticles });
   }
 
-  return messages;
+  return chunks;
+}
+
+export function buildTelegramMessages(
+  newsletter: Pick<Newsletter, 'title' | 'content_blocks'>,
+): string[] {
+  return buildTelegramChunks(newsletter).map((chunk) => chunk.text);
 }

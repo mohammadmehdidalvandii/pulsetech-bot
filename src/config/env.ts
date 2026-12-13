@@ -29,6 +29,10 @@ export const env = {
     url: data.N8N_EMAIL_WEBHOOK_URL,
     secret: data.N8N_EMAIL_WEBHOOK_SECRET,
   },
+  summaryWebhook: {
+    url: data.N8N_SUMMARY_WEBHOOK_URL,
+    secret: data.N8N_SUMMARY_WEBHOOK_SECRET,
+  },
   db: {
     host: data.DB_HOST,
     port: data.DB_PORT,

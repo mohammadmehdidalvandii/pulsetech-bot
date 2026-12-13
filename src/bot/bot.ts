@@ -19,6 +19,7 @@ import {
   type ContactStateMap,
   registerContactHandler,
 } from './handlers/contact.js';
+import { registerDeepSummaryHandler } from './handlers/deepSummary.js';
 import { registerDeliveryChannelHandler } from './handlers/deliveryChannel.js';
 import { registerDeliveryHourHandler } from './handlers/deliveryHour.js';
 import {
@@ -91,6 +92,7 @@ export function createBot(): Bot {
   registerDeliveryChannelHandler(bot);
   registerDeliveryHourHandler(bot);
   registerCategoriesHandler(bot);
+  registerDeepSummaryHandler(bot);
   registerContactHandler(bot, contactStates, adminReplyStates);
   registerRegistrationHandler(bot, pendingRegistrations);
 
