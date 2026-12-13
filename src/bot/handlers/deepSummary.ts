@@ -13,14 +13,9 @@ function toPersianDigits(value: number | string): string {
   return String(value).replace(/\d/g, (d) => digits[Number(d)] ?? d);
 }
 
-function buildDeepSummaryFooter(
-  articleUrl: string,
-  credit: userRepo.SummaryCreditResult,
-): string {
+function buildDeepSummaryFooter(articleUrl: string, credit: userRepo.SummaryCreditResult): string {
   const sourceLabel =
-    credit.source === 'daily'
-      ? 'سهمیه رایگان روزانه'
-      : '۱ ستاره ⭐ از موجودی شما';
+    credit.source === 'daily' ? 'سهمیه رایگان روزانه' : '۱ ستاره ⭐ از موجودی شما';
 
   const sourceLine = articleUrl.startsWith('http')
     ? `🔗 <a href="${articleUrl}">مطالعه اصل خبر</a>\n\n`
@@ -100,15 +95,10 @@ export async function executeDeepSummaryForUser(ctx: Context, articleId: number)
       `${deepSummary}` +
       `${buildDeepSummaryFooter(article.url, credit)}`;
 
-    await ctx.api.editMessageText(
-      loadingMsg.chat.id,
-      loadingMsg.message_id,
-      finalText,
-      {
-        parse_mode: 'HTML',
-        link_preview_options: { is_disabled: true },
-      },
-    );
+    await ctx.api.editMessageText(loadingMsg.chat.id, loadingMsg.message_id, finalText, {
+      parse_mode: 'HTML',
+      link_preview_options: { is_disabled: true },
+    });
   } catch (webhookErr: unknown) {
     if (credit.source === 'daily' || credit.source === 'star') {
       await userRepo.refundSummaryCredit(telegramId, credit.source).catch(() => {});

@@ -121,11 +121,7 @@ export async function deliverNewsletterToUser(
     return [];
   });
 
-  const chunks = buildTelegramChunks(
-    filteredNewsletter,
-    storedArticles,
-    bot.botInfo?.username,
-  );
+  const chunks = buildTelegramChunks(filteredNewsletter, storedArticles, bot.botInfo?.username);
   const currentAttempt = record.attempts + 1;
 
   try {
