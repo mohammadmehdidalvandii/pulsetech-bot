@@ -25,11 +25,22 @@ export interface User {
   summary_daily_limit: number;
   summary_used_today: number;
   summary_last_reset: Date | string | null;
+  referral_code: string;
   referred_by: string | null;
+  stars_balance: number;
+  total_referrals: number;
+  newsletters_received: number;
   consent_given: boolean;
   consent_at: Date;
   created_at: Date;
   updated_at: Date;
+}
+
+export interface Referral {
+  id: number;
+  inviter_telegram_id: string;
+  invitee_telegram_id: string;
+  created_at: Date;
 }
 
 export interface SentArticle {
@@ -40,6 +51,7 @@ export interface SentArticle {
   title: string;
   summary: string;
   url: string;
+  raw_content: string | null;
   ai_deep_summary: string | null;
   helpful_count: number;
   created_at: Date;
