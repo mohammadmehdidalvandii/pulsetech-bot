@@ -9,6 +9,20 @@ function getErrorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+function extractReferralCode(ctx: Context): string | undefined {
+  const rawMatch = typeof ctx.match === 'string' ? ctx.match.trim() : '';
+  if (!rawMatch) {
+    return undefined;
+  }
+
+  const normalized = rawMatch.startsWith('ref_') ? rawMatch.slice(4).trim() : rawMatch;
+  if (!/^[a-zA-Z0-9]{4,16}$/.test(normalized)) {
+    return undefined;
+  }
+
+  return normalized.toUpperCase();
+}
+
 export function registerStartCommand<C extends Context = Context>(
   bot: Bot<C>,
   pendingRegistrations: PendingRegistrationMap,
@@ -19,6 +33,7 @@ export function registerStartCommand<C extends Context = Context>(
     }
 
     const telegramId = ctx.from.id;
+    const referralCode = extractReferralCode(ctx);
 
     try {
       const existingUser = await userRepo.findByTelegramId(telegramId);
@@ -48,7 +63,11 @@ export function registerStartCommand<C extends Context = Context>(
         return;
       }
 
-      pendingRegistrations.set(telegramId, { step: 'AWAITING_EMAIL' });
+      pendingRegistrations.set(telegramId, {
+        step: 'AWAITING_EMAIL',
+        ...(referralCode ? { referralCode } : {}),
+      });
+
       await ctx.reply(MESSAGES.WELCOME_NEW, {
         parse_mode: 'HTML',
         reply_markup: { remove_keyboard: true },

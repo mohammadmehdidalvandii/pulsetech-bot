@@ -5,7 +5,7 @@ import * as userRepo from '../../repositories/user.repo.js';
 import { deliverNewsletterToUser } from '../../services/delivery.service.js';
 import { CATEGORY_KEYS, type CategoryKey } from '../../types/index.js';
 import { buildUserKeyboard } from '../keyboards/user.keyboard.js';
-import { getConsentMessage, MESSAGES } from '../messages.js';
+import { formatReferralRewardNotification, getConsentMessage, MESSAGES } from '../messages.js';
 import {
   buildCategoriesInlineKeyboard,
   buildCategoriesMessage,
@@ -23,8 +23,8 @@ import {
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export type PendingRegistrationState =
-  | { step: 'AWAITING_EMAIL' }
-  | { step: 'AWAITING_CONSENT'; email: string }
+  | { step: 'AWAITING_EMAIL'; referralCode?: string }
+  | { step: 'AWAITING_CONSENT'; email: string; referralCode?: string }
   | { step: 'ONBOARDING_CATEGORIES' }
   | { step: 'ONBOARDING_CHANNEL' };
 
@@ -94,6 +94,7 @@ export function registerRegistrationHandler<C extends Context = Context>(
       pendingRegistrations.set(telegramId, {
         step: 'AWAITING_CONSENT',
         email: normalizedEmail,
+        ...(state.referralCode ? { referralCode: state.referralCode } : {}),
       });
 
       const keyboard = new InlineKeyboard()
@@ -143,6 +144,34 @@ export function registerRegistrationHandler<C extends Context = Context>(
         telegram_id: telegramId,
       });
 
+      if (state.referralCode) {
+        try {
+          const referralResult = await userRepo.applyReferral(telegramId, state.referralCode);
+          if (referralResult.applied && referralResult.inviterTelegramId) {
+            await logEvent('referral_rewarded', {
+              inviter_telegram_id: referralResult.inviterTelegramId,
+              invitee_telegram_id: String(telegramId),
+              referral_code: state.referralCode,
+            });
+
+            await bot.api
+              .sendMessage(
+                referralResult.inviterTelegramId,
+                formatReferralRewardNotification(referralResult.inviterStarsBalance ?? 1),
+                { parse_mode: 'HTML' },
+              )
+              .catch((notifyErr: unknown) => {
+                console.warn(
+                  '⚠️ Failed to send referral reward notification:',
+                  getErrorMessage(notifyErr),
+                );
+              });
+          }
+        } catch (refErr: unknown) {
+          console.warn('⚠️ Referral application skipped:', getErrorMessage(refErr));
+        }
+      }
+
       await ctx.editMessageReplyMarkup({ reply_markup: undefined }).catch(() => {});
 
       const initialCategories = normalizeCategories(newUser.subscribed_categories);
@@ -176,7 +205,7 @@ export function registerRegistrationHandler<C extends Context = Context>(
     });
   });
 
-  // مرحله ۱ از ۲: تنظیم دسته‌بندی‌ها هنگام ثبت‌نام
+  // Step 1 of 2: configure categories during onboarding
   bot.on('callback_query:data', async (ctx, next) => {
     const data = ctx.callbackQuery.data;
     if (!data.startsWith('onb_cat_')) {
@@ -276,7 +305,7 @@ export function registerRegistrationHandler<C extends Context = Context>(
     return next();
   });
 
-  // مرحله ۲ از ۲: تنظیم کانال دریافت هنگام ثبت‌نام و پایان فرایند
+  // Step 2 of 2: configure delivery channel during onboarding and complete setup
   bot.on('callback_query:data', async (ctx, next) => {
     const data = ctx.callbackQuery.data;
     if (!data.startsWith('onb_channel:')) {

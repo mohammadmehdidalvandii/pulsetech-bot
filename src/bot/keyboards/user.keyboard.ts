@@ -2,7 +2,7 @@ import { InlineKeyboard, Keyboard } from 'grammy';
 import { ALLOWED_DELIVERY_HOURS } from '../../types/index.js';
 
 export const USER_BUTTONS = {
-  STATUS: '📊 وضعیت اشتراک',
+  PROFILE: '👤 پروفایل من',
   LATEST_NEWS: '📰 آخرین خبرنامه',
   DELIVERY_CHANNEL: '📬 کانال دریافت',
   CATEGORIES: '🗂 دسته‌بندی‌ها',
@@ -17,7 +17,7 @@ export type UserButtonLabel = (typeof USER_BUTTONS)[keyof typeof USER_BUTTONS];
 
 export function buildUserKeyboard(isActive = true): Keyboard {
   const kb = new Keyboard()
-    .text(USER_BUTTONS.STATUS)
+    .text(USER_BUTTONS.PROFILE)
     .text(USER_BUTTONS.LATEST_NEWS)
     .row()
     .text(USER_BUTTONS.DELIVERY_CHANNEL)
@@ -50,6 +50,27 @@ export function buildDeliveryHourKeyboard(currentHour: number): InlineKeyboard {
   });
 
   return kb;
+}
+
+export function buildProfileInlineKeyboard(): InlineKeyboard {
+  return new InlineKeyboard().text('🔗 دریافت لینک دعوت و کسب ستاره', 'profile:referral_link');
+}
+
+export function buildReferralShareKeyboard(
+  botUsername: string | undefined,
+  referralCode: string,
+): InlineKeyboard | undefined {
+  if (!botUsername) {
+    return undefined;
+  }
+
+  const referralUrl = `https://t.me/${botUsername}?start=ref_${referralCode}`;
+  const shareText =
+    'هر روز خلاصه مهم‌ترین اخبار برنامه‌نویسی، هوش مصنوعی و تکنولوژی رو از ۶۰ منبع معتبر تو تلگرام و ایمیل می‌گیرم. با لینک دعوت من عضو شو 👇';
+
+  const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(referralUrl)}&text=${encodeURIComponent(shareText)}`;
+
+  return new InlineKeyboard().url('📤 ارسال بنر دعوت برای دوستان', shareUrl);
 }
 
 export function buildShareNewsletterKeyboard(botUsername?: string): InlineKeyboard | undefined {

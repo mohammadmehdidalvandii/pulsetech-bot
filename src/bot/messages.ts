@@ -50,7 +50,7 @@ export const MESSAGES = {
   HELP: `راهنمای استفاده از ربات خبری <b>PulseTech</b> 📌
 
 از دکمه‌های منوی پایین صفحه استفاده کنید:
-- 📊 <b>وضعیت اشتراک</b> — مشاهده وضعیت فعلی، ایمیل و ساعت ارسال
+- 👤 <b>پروفایل من</b> — مشاهده وضعیت اشتراک، موجودی ستاره‌ها، سهمیه خلاصه هوشمند و لینک دعوت
 - 📰 <b>آخرین خبرنامه</b> — دریافت مجدد آخرین خبرنامه منتشرشده
 - 📬 <b>کانال دریافت</b> — انتخاب نحوه دریافت خبرنامه (تلگرام، ایمیل یا هر دو)
 - 🗂 <b>دسته‌بندی‌ها</b> — انتخاب موضوعات مورد علاقه
@@ -94,9 +94,19 @@ export function getDeliveryHourUpdatedMessage(newHour: number): string {
   return `✅ ساعت دریافت خبرنامه روزانه شما به <b>${formatHourLabel(newHour)}</b> (به وقت تهران) تغییر یافت.`;
 }
 
-export function formatStatusMessage(
-  user: Pick<User, 'status' | 'email' | 'preferred_hour'>,
-): string {
+function isSameUtcDate(dateVal: Date | string | null): boolean {
+  if (!dateVal) {
+    return false;
+  }
+  const parsed = dateVal instanceof Date ? dateVal : new Date(dateVal);
+  if (Number.isNaN(parsed.getTime())) {
+    return false;
+  }
+  const todayIso = new Date().toISOString().slice(0, 10);
+  return parsed.toISOString().slice(0, 10) === todayIso;
+}
+
+export function formatProfileMessage(user: User): string {
   const statusMap: Record<UserStatus, string> = {
     active: '🟢 فعال',
     unsubscribed: '🔴 لغو اشتراک‌شده',
@@ -107,9 +117,51 @@ export function formatStatusMessage(
   const emailLabel = user.email ?? 'ثبت نشده';
   const hourLabel = formatHourLabel(user.preferred_hour ?? 9);
 
-  return `📊 <b>وضعیت اشتراک شما در PulseTech</b>
+  const dailyLimit = user.summary_daily_limit ?? 1;
+  const usedToday = isSameUtcDate(user.summary_last_reset) ? (user.summary_used_today ?? 0) : 0;
+  const remainingToday = Math.max(0, dailyLimit - usedToday);
 
-- وضعیت: ${statusLabel}
+  return `👤 <b>پروفایل من در PulseTech</b>
+
+- وضعیت اشتراک: ${statusLabel}
 - ایمیل ثبت‌شده: <code>${emailLabel}</code>
-- زمان ارسال روزانه: ساعت <b>${hourLabel}</b> (به وقت تهران)`;
+- زمان ارسال روزانه: ساعت <b>${hourLabel}</b> (به وقت تهران)
+- خبرنامه‌های دریافتی: <b>${user.newsletters_received}</b> عدد
+
+✨ <b>امتیازها و سهمیه تحلیل هوشمند:</b>
+- سهمیه رایگان امروز: <b>${remainingToday}</b> از <b>${dailyLimit}</b> تحلیل عمیق
+- موجودی ستاره‌ها: <b>${user.stars_balance} ⭐</b>
+- دعوت‌های موفق: <b>${user.total_referrals}</b> نفر
+
+💡 <i>با دعوت هر دوست به PulseTech، ۱ ستاره ⭐ دریافت می‌کنید و می‌توانید تحلیل عمیق اخبار بیشتری را بخوانید.</i>`;
+}
+
+export function formatReferralInviteMessage(
+  botUsername: string | undefined,
+  referralCode: string,
+): string {
+  const link = botUsername
+    ? `https://t.me/${botUsername}?start=ref_${referralCode}`
+    : `کد دعوت: <code>${referralCode}</code>`;
+
+  return `🔗 <b>لینک دعوت اختصاصی شما</b>
+
+هر دوستی که از طریق لینک زیر در <b>PulseTech</b> ثبت‌نام کند، <b>۱ ستاره ⭐</b> به حساب شما اضافه می‌شود:
+
+<code>${link}</code>
+
+👇 می‌توانید همین پیام یا بنر زیر را برای دوستان و همکاران خود فوروارد کنید:
+
+──────────────
+🚀 <b>PulseTech | خلاصه روزانه اخبار برنامه‌نویسی و AI</b>
+هر روز گزیده مهم‌ترین اخبار تکنولوژی از ۶۰ منبع معتبر بین‌المللی رو مستقیم تو تلگرام یا ایمیل بگیر.
+عضویت رایگان از طریق لینک زیر:
+${link}`;
+}
+
+export function formatReferralRewardNotification(newStarsBalance: number): string {
+  return `🎉 <b>تبریک! یک کاربر جدید با لینک دعوت شما عضو PulseTech شد.</b>
+
++۱ ستاره ⭐ به حساب شما اضافه شد.
+موجودی فعلی ستاره‌های شما: <b>${newStarsBalance} ⭐</b>`;
 }
