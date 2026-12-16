@@ -61,6 +61,7 @@ export function buildNewsletterEmail(
   const blocks = Array.isArray(newsletter?.content_blocks) ? newsletter.content_blocks : [];
 
   const todayPersian = new Date().toLocaleDateString('fa-IR', {
+    timeZone: 'Asia/Tehran',
     year: 'numeric',
     month: 'long',
     day: 'numeric',
@@ -109,12 +110,15 @@ export function buildNewsletterEmail(
           
           <tr>
             <td style="background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%); background-color: #0f172a; border-radius: 14px; padding: 28px 24px; text-align: right; color: #ffffff;">
-              <div style="font-size: 13px; color: #93c5fd; margin-bottom: 8px; letter-spacing: 0.3px;">
-                ⚡ PULSETECH DAILY DIGEST • ${todayPersian}
+              <div style="font-size: 12.5px; color: #93c5fd; margin-bottom: 8px; letter-spacing: 0.4px; font-weight: 600;">
+                ⚡ PULSETECH DAILY DIGEST
               </div>
-              <h1 style="margin: 0; font-size: 22px; line-height: 1.5; font-weight: 700; color: #ffffff;">
+              <h1 style="margin: 0 0 10px 0; font-size: 22px; line-height: 1.5; font-weight: 700; color: #ffffff;">
                 📰 ${safeTitle}
               </h1>
+              <div style="font-size: 13.5px; color: #cbd5e1; line-height: 1.6;">
+                📅 ${todayPersian}
+              </div>
             </td>
           </tr>
 
