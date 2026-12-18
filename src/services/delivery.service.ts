@@ -50,6 +50,32 @@ function extractTelegramErrorMessage(err: unknown): string {
   return 'Unknown Telegram error';
 }
 
+async function resolveBotUsername(bot: Bot): Promise<string | undefined> {
+  if (bot.botInfo?.username) {
+    return bot.botInfo.username;
+  }
+
+  try {
+    await bot.init();
+    if (bot.botInfo?.username) {
+      return bot.botInfo.username;
+    }
+  } catch (err: unknown) {
+    console.warn('⚠️ Failed to initialize bot info:', extractTelegramErrorMessage(err));
+  }
+
+  try {
+    const me = await bot.api.getMe();
+    return me.username;
+  } catch (err: unknown) {
+    console.warn(
+      '⚠️ Failed to fetch bot username for deep links:',
+      extractTelegramErrorMessage(err),
+    );
+    return undefined;
+  }
+}
+
 async function sendChunkWithRetry(
   bot: Bot,
   chatId: string | number,
@@ -112,16 +138,22 @@ export async function deliverNewsletterToUser(
     }
   }
 
-  if (!bot.botInfo) {
-    await bot.init().catch(() => {});
-  }
+  const botUsername = await resolveBotUsername(bot);
 
   const storedArticles = await ensureArticlesForNewsletter(newsletter).catch((err: unknown) => {
     console.warn('⚠️ Failed to parse newsletter articles:', extractTelegramErrorMessage(err));
     return [];
   });
 
-  const chunks = buildTelegramChunks(filteredNewsletter, storedArticles, bot.botInfo?.username);
+  if (storedArticles.length === 0 || !botUsername) {
+    console.warn('⚠️ Summary deep-links skipped:', {
+      newsletterId: newsletter.id,
+      articlesCount: storedArticles.length,
+      hasBotUsername: Boolean(botUsername),
+    });
+  }
+
+  const chunks = buildTelegramChunks(filteredNewsletter, storedArticles, botUsername);
   const currentAttempt = record.attempts + 1;
 
   try {
