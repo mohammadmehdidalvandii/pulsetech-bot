@@ -1,21 +1,15 @@
 import type { Bot } from 'grammy';
 import { logEvent } from '../repositories/event.repo.js';
 import * as userRepo from '../repositories/user.repo.js';
+import type { AdminBroadcastStats, SingleDeliveryOutcome } from '../types/adminMessage.type.js';
 import { chunkArray } from '../utils/array.js';
 import { isBlockedError } from '../utils/telegramErrors.js';
 import { sleep } from '../utils/time.js';
 
+export type { AdminBroadcastStats };
+
 const BATCH_SIZE = 10;
 const BATCH_DELAY_MS = 1000;
-
-export interface AdminBroadcastStats {
-  total: number;
-  sent: number;
-  blocked: number;
-  failed: number;
-}
-
-type SingleDeliveryOutcome = 'sent' | 'blocked' | 'failed';
 
 /**
  * Broadcast an admin announcement to all active subscribers

@@ -1,43 +1,17 @@
 import { env } from '../config/env.js';
 import { logEvent } from '../repositories/event.repo.js';
 import * as userRepo from '../repositories/user.repo.js';
+import {
+  ErrorSeverity,
+  type ErrorMeta,
+  type ReportErrorInput,
+  type SeverityLevel,
+  type TelegramAlertBot,
+} from '../types/error.type.js';
 import type { User } from '../types/index.js';
 
-export const ErrorSeverity = {
-  WARN: 'WARN',
-  ERROR: 'ERROR',
-  CRITICAL: 'CRITICAL',
-} as const;
-
-export type SeverityLevel = (typeof ErrorSeverity)[keyof typeof ErrorSeverity];
-
-export interface TelegramAlertBot {
-  api: {
-    sendMessage: (
-      chatId: string | number,
-      text: string,
-      options?: { parse_mode?: 'HTML' },
-    ) => Promise<unknown>;
-  };
-}
-
-export interface ErrorMeta extends Record<string, unknown> {
-  user_id?: number;
-  telegram_id?: string | number;
-  chat_id?: string | number;
-  triggered_by?: string | number;
-  email?: string;
-  username?: string;
-  full_name?: string;
-}
-
-export interface ReportErrorInput {
-  context: string;
-  error: unknown;
-  severity?: SeverityLevel;
-  meta?: ErrorMeta;
-  notifyAdmin?: boolean;
-}
+export { ErrorSeverity };
+export type { ErrorMeta, ReportErrorInput, SeverityLevel, TelegramAlertBot };
 
 let botInstance: TelegramAlertBot | null = null;
 const alertCooldowns = new Map<string, number>();

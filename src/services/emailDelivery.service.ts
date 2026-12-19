@@ -1,39 +1,24 @@
 import { env } from '../config/env.js';
 import { createAppError, externalServiceError } from '../errors/AppError.js';
 import * as deliveryRepo from '../repositories/delivery.repo.js';
-import type { Newsletter, User } from '../types/index.js';
+import type {
+  DeliverEmailOptions,
+  EmailDeliveryOutcome,
+  EmailDeliveryRecipient,
+  EmailDeliveryResult,
+  SendEmailPayload,
+} from '../types/emailDelivery.type.js';
+import type { Newsletter } from '../types/index.js';
 import { buildNewsletterEmail } from './emailTemplate.service.js';
 import { ErrorSeverity, reportError } from './error.service.js';
 import { filterNewsletterForUser } from './splitter.service.js';
 
-export type EmailDeliveryRecipient = Pick<
-  User,
-  'id' | 'email' | 'delivery_channel' | 'subscribed_categories'
->;
-
-export interface DeliverEmailOptions {
-  force?: boolean;
-}
-
-export type EmailDeliveryOutcome =
-  | 'skipped_channel'
-  | 'skipped_no_email'
-  | 'skipped_no_matching_categories'
-  | 'skipped_duplicate'
-  | 'sent'
-  | 'pending'
-  | 'failed';
-
-export interface EmailDeliveryResult {
-  outcome: EmailDeliveryOutcome;
-}
-
-interface SendEmailPayload {
-  deliveryId: number;
-  to: string;
-  subject: string;
-  html: string;
-}
+export type {
+  DeliverEmailOptions,
+  EmailDeliveryOutcome,
+  EmailDeliveryRecipient,
+  EmailDeliveryResult,
+};
 
 async function sendEmailViaN8n({
   deliveryId,

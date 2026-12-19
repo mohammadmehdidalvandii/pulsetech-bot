@@ -3,7 +3,13 @@ import { buildUserKeyboard } from '../bot/keyboards/user.keyboard.js';
 import * as deliveryRepo from '../repositories/delivery.repo.js';
 import { logEvent } from '../repositories/event.repo.js';
 import * as userRepo from '../repositories/user.repo.js';
-import type { Newsletter, User } from '../types/index.js';
+import type {
+  DeliverTelegramOptions,
+  TelegramDeliveryOutcome,
+  TelegramDeliveryRecipient,
+  TelegramDeliveryResult,
+} from '../types/delivery.type.js';
+import type { Newsletter } from '../types/index.js';
 import { isBlockedError, isNetworkError } from '../utils/telegramErrors.js';
 import { sleep } from '../utils/time.js';
 import { ErrorSeverity, reportError } from './error.service.js';
@@ -13,27 +19,12 @@ import {
   filterNewsletterForUser,
 } from './splitter.service.js';
 
-export type TelegramDeliveryRecipient = Pick<
-  User,
-  'id' | 'telegram_id' | 'delivery_channel' | 'subscribed_categories'
->;
-
-export interface DeliverTelegramOptions {
-  force?: boolean;
-}
-
-export type TelegramDeliveryOutcome =
-  | 'skipped_channel'
-  | 'skipped_no_matching_categories'
-  | 'skipped_duplicate'
-  | 'sent'
-  | 'blocked'
-  | 'pending'
-  | 'failed';
-
-export interface TelegramDeliveryResult {
-  outcome: TelegramDeliveryOutcome;
-}
+export type {
+  DeliverTelegramOptions,
+  TelegramDeliveryOutcome,
+  TelegramDeliveryRecipient,
+  TelegramDeliveryResult,
+};
 
 function extractTelegramErrorMessage(err: unknown): string {
   if (typeof err === 'object' && err !== null && 'description' in err) {

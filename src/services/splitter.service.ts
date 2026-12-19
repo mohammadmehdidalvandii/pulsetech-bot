@@ -1,12 +1,15 @@
 import * as articleRepo from '../repositories/article.repo.js';
 import type { CategoryKey, Newsletter, SentArticle } from '../types/index.js';
+import type {
+  CategoryHeaderRule,
+  DetectedCategory,
+  ParsedNewsletterItem,
+  TelegramMessageChunk,
+} from '../types/splitter.type.js';
+
+export type { ParsedNewsletterItem, TelegramMessageChunk };
 
 const MAX_TELEGRAM_LENGTH = 3900;
-
-interface CategoryHeaderRule {
-  readonly key: CategoryKey;
-  readonly keywords: readonly string[];
-}
 
 const CATEGORY_HEADER_MAP: readonly CategoryHeaderRule[] = [
   { key: 'ai', keywords: ['هوش مصنوعی', 'ai'] },
@@ -16,20 +19,6 @@ const CATEGORY_HEADER_MAP: readonly CategoryHeaderRule[] = [
   { key: 'security', keywords: ['امنیت سایبری', 'آسیب‌پذیری', 'security'] },
   { key: 'tools', keywords: ['ابزارها', 'کتابخانه‌ها', 'ترفندهای توسعه', 'tools'] },
 ];
-
-type DetectedCategory = CategoryKey | 'unknown';
-
-export interface ParsedNewsletterItem {
-  category: CategoryKey;
-  title: string;
-  summary: string;
-  url: string;
-}
-
-export interface TelegramMessageChunk {
-  text: string;
-  articles: SentArticle[];
-}
 
 function stripDirectionalMarks(text: string): string {
   return text.replace(/[\u200e\u200f\u202a-\u202e]/g, '').trim();

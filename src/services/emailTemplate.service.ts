@@ -1,13 +1,10 @@
-import type { Newsletter, User } from '../types/index.js';
+import type {
+  BuiltNewsletterEmail,
+  EmailNewsletterInput,
+  EmailRecipientInput,
+} from '../types/emailTemplate.type.js';
 
-export type EmailNewsletterInput = Partial<Pick<Newsletter, 'title' | 'content_blocks'>> | null;
-
-export type EmailRecipientInput = Partial<Pick<User, 'email'>> | null;
-
-export interface BuiltNewsletterEmail {
-  subject: string;
-  html: string;
-}
+export type { BuiltNewsletterEmail, EmailNewsletterInput, EmailRecipientInput };
 
 function escapeHtml(text: string): string {
   return text

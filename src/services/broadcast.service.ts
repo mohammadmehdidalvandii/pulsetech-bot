@@ -3,52 +3,24 @@ import { query } from '../db/query.js';
 import { logEvent } from '../repositories/event.repo.js';
 import * as newsletterRepo from '../repositories/newsletter.repo.js';
 import * as userRepo from '../repositories/user.repo.js';
+import type {
+  BroadcastOptions,
+  BroadcastStats,
+  NoNewsBroadcastResult,
+  NoNewsOutcome,
+  SummaryRow,
+} from '../types/broadcast.type.js';
 import { chunkArray } from '../utils/array.js';
 import { isBlockedError } from '../utils/telegramErrors.js';
 import { sleep } from '../utils/time.js';
 import { deliverNewsletterToUser } from './delivery.service.js';
 import { deliverNewsletterByEmail } from './emailDelivery.service.js';
 
+export type { BroadcastOptions, BroadcastStats, NoNewsBroadcastResult };
+
 const NO_NEWS_MESSAGE = '📰 امروز خبر جدیدی تا این لحظه منتشر نشد.';
 const BATCH_SIZE = 10;
 const BATCH_DELAY_MS = 1000;
-
-export interface BroadcastOptions {
-  hour?: number;
-}
-
-export interface BroadcastStats extends Record<string, unknown> {
-  newsletter_id: number;
-  newsletter_title: string;
-  target_hour?: number;
-  published_news_items: number;
-  targeted_subscribers: number;
-  active_subscribers: number;
-  new_subscribers_today: number;
-  successful_deliveries: number;
-  failed_deliveries: number;
-  retry_scheduled: number;
-  blocked_subscribers: number;
-  skipped_duplicates: number;
-  email_sent: number;
-  email_failed: number;
-  email_retry_scheduled: number;
-  total_blocked_subscribers?: number;
-}
-
-export interface NoNewsBroadcastResult extends Record<string, unknown> {
-  sent: number;
-  blocked: number;
-  failed: number;
-}
-
-interface SummaryRow {
-  total_active: number;
-  new_today: number;
-  total_blocked: number;
-}
-
-type NoNewsOutcome = 'sent' | 'blocked' | 'failed';
 
 export async function broadcastNewsletter<C extends Context = Context>(
   bot: Bot<C>,

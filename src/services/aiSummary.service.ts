@@ -1,13 +1,8 @@
 import { env } from '../config/env.js';
 import { createAppError, externalServiceError } from '../errors/AppError.js';
 import * as articleRepo from '../repositories/article.repo.js';
+import type { N8nSummaryWebhookResponse } from '../types/aiSummary.type.js';
 import type { SentArticle } from '../types/index.js';
-
-interface N8nSummaryWebhookResponse {
-  deep_summary?: unknown;
-  summary?: unknown;
-  text?: unknown;
-}
 
 function extractSummaryText(payload: unknown): string {
   const item = Array.isArray(payload) ? (payload[0] as unknown) : payload;
