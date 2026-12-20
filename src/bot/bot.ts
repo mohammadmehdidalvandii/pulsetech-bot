@@ -12,7 +12,6 @@ import { registerStartCommand } from './commands/start.js';
 import { registerStatsCommand } from './commands/stats.js';
 import { registerStatusCommand } from './commands/status.js';
 import { registerStopCommand } from './commands/stop.js';
-import { registerTestErrorCommand } from './commands/testError.js';
 import { registerCategoriesHandler } from './handlers/categories.js';
 import {
   type AdminReplyStateMap,
@@ -83,7 +82,6 @@ export function createBot(): Bot {
   registerStatusCommand(bot);
   registerHelpCommand(bot);
   registerLatestNewsCommand(bot);
-  registerTestErrorCommand(bot);
   registerBroadcastCommand(bot);
   registerStatsCommand(bot);
   registerPreviewCommand(bot);

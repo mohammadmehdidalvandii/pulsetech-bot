@@ -4,9 +4,7 @@ import { ADMIN_BUTTONS, buildAdminKeyboard } from '../keyboards/admin.keyboard.j
 import { buildUserKeyboard } from '../keyboards/user.keyboard.js';
 import { isAdmin } from '../middlewares/admin.js';
 import { sendNewsletterPreview } from './preview.js';
-import { handleAdminScheduleTest, promptAdminScheduleTestHour } from './scheduleTest.js';
 import { sendStatsReport } from './stats.js';
-import { triggerAdminTestError } from './testError.js';
 
 export function registerAdminPanel<C extends Context = Context>(bot: Bot<C>): void {
   bot.command('admin', async (ctx) => {
@@ -44,54 +42,6 @@ export function registerAdminPanel<C extends Context = Context>(bot: Bot<C>): vo
         '<code>/broadcast سلام به همه همراهان پالس‌تک!</code>',
       { parse_mode: 'HTML' },
     );
-  });
-
-  bot.hears(ADMIN_BUTTONS.TEST_ERROR, async (ctx) => {
-    if (!isAdmin(ctx)) {
-      return;
-    }
-    await triggerAdminTestError(ctx);
-  });
-
-  bot.hears(ADMIN_BUTTONS.TEST_SCHEDULE, async (ctx) => {
-    if (!isAdmin(ctx)) {
-      return;
-    }
-    await promptAdminScheduleTestHour(ctx);
-  });
-
-  bot.callbackQuery(/^admin_test_schedule:(\d+|now)$/, async (ctx) => {
-    if (!isAdmin(ctx)) {
-      await ctx.answerCallbackQuery({ text: 'دسترسی غیرمجاز', show_alert: true });
-      return;
-    }
-
-    await ctx.answerCallbackQuery();
-
-    const rawValue = ctx.match[1];
-    const parsedHour = rawValue === 'now' ? undefined : Number(rawValue);
-
-    await ctx.editMessageReplyMarkup({ reply_markup: { inline_keyboard: [] } }).catch(() => {});
-    await handleAdminScheduleTest(ctx, parsedHour);
-  });
-
-  bot.command('test_schedule', async (ctx) => {
-    if (!isAdmin(ctx)) {
-      return;
-    }
-
-    const arg = typeof ctx.match === 'string' ? ctx.match.trim() : '';
-    const parsedHour = arg ? Number(arg) : undefined;
-
-    if (
-      parsedHour !== undefined &&
-      (!Number.isInteger(parsedHour) || parsedHour < 0 || parsedHour > 23)
-    ) {
-      await ctx.reply('فرمت صحیح: <code>/test_schedule 11</code>', { parse_mode: 'HTML' });
-      return;
-    }
-
-    await handleAdminScheduleTest(ctx, parsedHour);
   });
 
   bot.hears(ADMIN_BUTTONS.CLOSE, async (ctx) => {
