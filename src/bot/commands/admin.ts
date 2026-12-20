@@ -2,9 +2,10 @@ import type { Bot, Context } from 'grammy';
 import * as userRepo from '../../repositories/user.repo.js';
 import { ADMIN_BUTTONS, buildAdminKeyboard } from '../keyboards/admin.keyboard.js';
 import { buildUserKeyboard } from '../keyboards/user.keyboard.js';
+import { isAdmin } from '../middlewares/admin.js';
 import { sendNewsletterPreview } from './preview.js';
 import { handleAdminScheduleTest, promptAdminScheduleTestHour } from './scheduleTest.js';
-import { isAdmin, sendStatsReport } from './stats.js';
+import { sendStatsReport } from './stats.js';
 import { triggerAdminTestError } from './testError.js';
 
 export function registerAdminPanel<C extends Context = Context>(bot: Bot<C>): void {

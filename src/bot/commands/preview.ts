@@ -5,7 +5,7 @@ import { buildTelegramMessages } from '../../services/splitter.service.js';
 import type { Newsletter } from '../../types/index.js';
 import { isNetworkError } from '../../utils/telegramErrors.js';
 import { sleep } from '../../utils/time.js';
-import { isAdmin } from './stats.js';
+import { isAdmin } from '../middlewares/admin.js';
 
 type ReplyExtra = Parameters<Context['reply']>[1];
 

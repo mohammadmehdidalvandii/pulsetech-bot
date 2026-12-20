@@ -1,13 +1,7 @@
 import type { Bot, Context } from 'grammy';
-import { env } from '../../config/env.js';
 import { getSystemStats } from '../../repositories/stats.repo.js';
 import { ErrorSeverity, reportError } from '../../services/error.service.js';
-
-export function isAdmin(ctx: Context): boolean {
-  const senderId = String(ctx.from?.id ?? '');
-  const adminId = String(env.adminTelegramId ?? '').trim();
-  return Boolean(adminId && senderId === adminId);
-}
+import { isAdmin } from '../middlewares/admin.js';
 
 function escapeHtml(text: string | null | undefined): string {
   return String(text ?? '')

@@ -1,15 +1,12 @@
 import type { Bot, Context } from 'grammy';
-import { env } from '../../config/env.js';
 import { ErrorSeverity, reportError } from '../../services/error.service.js';
+import { isAdmin } from '../middlewares/admin.js';
 
 export async function triggerAdminTestError(ctx: Context): Promise<void> {
   const senderId = String(ctx.from?.id ?? '');
-  const adminId = String(env.adminTelegramId ?? '').trim();
 
-  if (!adminId || senderId !== adminId) {
-    console.warn(
-      `⚠️ Unauthorized /testerror attempt from senderId=${senderId}, expected=${adminId}`,
-    );
+  if (!isAdmin(ctx)) {
+    console.warn(`⚠️ Unauthorized /testerror attempt from senderId=${senderId}`);
     return;
   }
 

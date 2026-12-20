@@ -2,7 +2,7 @@ import type { Bot, Context } from 'grammy';
 import { broadcastAdminMessage } from '../../services/adminMessage.service.js';
 import { ErrorSeverity, reportError } from '../../services/error.service.js';
 import { getErrorMessage } from '../../utils/error.js';
-import { isAdmin } from './stats.js';
+import { isAdmin } from '../middlewares/admin.js';
 
 let isBroadcasting = false;
 

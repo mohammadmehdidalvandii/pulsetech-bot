@@ -2,8 +2,8 @@ import { type Bot, type Context, InlineKeyboard } from 'grammy';
 import { env } from '../../config/env.js';
 import * as messageRepo from '../../repositories/message.repo.js';
 import * as userRepo from '../../repositories/user.repo.js';
-import { isAdmin } from '../commands/stats.js';
 import { buildUserKeyboard, USER_BUTTONS } from '../keyboards/user.keyboard.js';
+import { isAdmin } from '../middlewares/admin.js';
 
 export type ContactStateMap = Map<number, boolean>;
 export type AdminReplyStateMap = Map<number, number>;
