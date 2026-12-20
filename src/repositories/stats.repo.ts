@@ -1,4 +1,4 @@
-import { queryOne } from '../db/query.js';
+import { queryMany, queryOne } from '../db/query.js';
 
 export interface UserStatsRow {
   total: number;
@@ -44,6 +44,27 @@ export interface SystemStats {
   health: HealthStatsRow;
 }
 
+export interface ReferralSummaryRow {
+  total_referrals: number;
+  unique_inviters: number;
+  referrals_24h: number;
+  referrals_7d: number;
+  total_stars_distributed: number;
+}
+
+export interface TopReferrerRow {
+  telegram_id: string;
+  username: string | null;
+  referral_code: string;
+  total_referrals: number;
+  stars_balance: number;
+}
+
+export interface ReferralStats {
+  summary: ReferralSummaryRow;
+  topReferrers: TopReferrerRow[];
+}
+
 const DEFAULT_USER_STATS: UserStatsRow = {
   total: 0,
   active: 0,
@@ -64,6 +85,14 @@ const DEFAULT_TOTALS_STATS: TotalsStatsRow = {
 const DEFAULT_HEALTH_STATS: HealthStatsRow = {
   errors_24h: 0,
   warnings_24h: 0,
+};
+
+const DEFAULT_REFERRAL_SUMMARY: ReferralSummaryRow = {
+  total_referrals: 0,
+  unique_inviters: 0,
+  referrals_24h: 0,
+  referrals_7d: 0,
+  total_stars_distributed: 0,
 };
 
 export async function getSystemStats(): Promise<SystemStats> {
@@ -124,5 +153,39 @@ export async function getSystemStats(): Promise<SystemStats> {
     latestNewsletter,
     totals,
     health,
+  };
+}
+
+export async function getReferralStats(limit = 10): Promise<ReferralStats> {
+  const [summaryRow, topReferrers] = await Promise.all([
+    queryOne<ReferralSummaryRow>(`
+      SELECT
+        COUNT(*)::int AS total_referrals,
+        COUNT(DISTINCT inviter_telegram_id)::int AS unique_inviters,
+        COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '24 hours')::int AS referrals_24h,
+        COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '7 days')::int AS referrals_7d,
+        COALESCE((SELECT SUM(stars_balance)::int FROM users), 0) AS total_stars_distributed
+      FROM referrals
+    `),
+    queryMany<TopReferrerRow>(
+      `
+      SELECT
+        telegram_id,
+        username,
+        referral_code,
+        total_referrals,
+        stars_balance
+      FROM users
+      WHERE total_referrals > 0
+      ORDER BY total_referrals DESC, stars_balance DESC, id ASC
+      LIMIT $1
+      `,
+      [limit],
+    ),
+  ]);
+
+  return {
+    summary: summaryRow ?? DEFAULT_REFERRAL_SUMMARY,
+    topReferrers,
   };
 }

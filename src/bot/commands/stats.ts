@@ -1,5 +1,5 @@
 import type { Bot, Context } from 'grammy';
-import { getSystemStats } from '../../repositories/stats.repo.js';
+import { getReferralStats, getSystemStats } from '../../repositories/stats.repo.js';
 import { ErrorSeverity, reportError } from '../../services/error.service.js';
 import { isAdmin } from '../middlewares/admin.js';
 
@@ -32,7 +32,8 @@ export async function sendStatsReport(ctx: Context): Promise<void> {
   }
 
   try {
-    const { users, channels, latestNewsletter, totals, health } = await getSystemStats();
+    const [{ users, channels, latestNewsletter, totals, health }, { summary, topReferrers }] =
+      await Promise.all([getSystemStats(), getReferralStats(5)]);
 
     let latestSection = '📭 هنوز هیچ خبرنامه‌ای منتشر نشده است.';
     if (latestNewsletter) {
@@ -43,6 +44,18 @@ export async function sendStatsReport(ctx: Context): Promise<void> {
         `• زمان انتشار: ${formatTehranDate(latestNewsletter.created_at)}\n` +
         `• وضعیت ارسال: ✅ <b>${latestNewsletter.sent}</b> | ⏳ <b>${latestNewsletter.pending}</b> | ❌ <b>${latestNewsletter.failed}</b>`;
     }
+
+    const topReferrersSection =
+      topReferrers.length > 0
+        ? topReferrers
+            .map((user, index) => {
+              const label = user.username
+                ? `@${escapeHtml(user.username)}`
+                : `<code>${escapeHtml(user.telegram_id)}</code>`;
+              return `${index + 1}. ${label} — <b>${user.total_referrals}</b> دعوت | ⭐️ <b>${user.stars_balance}</b>`;
+            })
+            .join('\n')
+        : '• هنوز دعوت موفقی ثبت نشده است.';
 
     const report =
       `📊 <b>گزارش وضعیت PulseTech</b>\n\n` +
@@ -57,6 +70,12 @@ export async function sendStatsReport(ctx: Context): Promise<void> {
       `• فقط تلگرام (Telegram): <b>${channels?.telegram ?? 0}</b>\n` +
       `• فقط ایمیل (Email): <b>${channels?.email ?? 0}</b>\n` +
       `• هر دو کانال (Both): <b>${channels?.both ?? 0}</b>\n\n` +
+      `🔗 <b>رفرال‌ها:</b>\n` +
+      `• کل دعوت‌های موفق: <b>${summary.total_referrals}</b>\n` +
+      `• معرف‌های فعال: <b>${summary.unique_inviters}</b>\n` +
+      `• دعوت جدید (۲۴ ساعت / ۷ روز): <b>+${summary.referrals_24h}</b> / <b>+${summary.referrals_7d}</b>\n` +
+      `• مجموع ستاره‌ها: ⭐️ <b>${summary.total_stars_distributed}</b>\n` +
+      `🏆 <b>برترین معرف‌ها:</b>\n${topReferrersSection}\n\n` +
       `${latestSection}\n\n` +
       `📈 <b>آمار کل و سلامت سیستم:</b>\n` +
       `• کل خبرنامه‌های منتشرشده: <b>${totals.total_newsletters}</b>\n` +
