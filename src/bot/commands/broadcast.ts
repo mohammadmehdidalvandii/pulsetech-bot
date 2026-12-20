@@ -1,13 +1,10 @@
 import type { Bot, Context } from 'grammy';
 import { broadcastAdminMessage } from '../../services/adminMessage.service.js';
 import { ErrorSeverity, reportError } from '../../services/error.service.js';
+import { getErrorMessage } from '../../utils/error.js';
 import { isAdmin } from './stats.js';
 
 let isBroadcasting = false;
-
-function getErrorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
 
 export function registerBroadcastCommand<C extends Context = Context>(bot: Bot<C>): void {
   bot.hears(/^\/broadcast(?:@\w+)?(?:\s+([\s\S]+))?$/i, async (ctx) => {

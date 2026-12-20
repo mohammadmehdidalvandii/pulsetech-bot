@@ -4,6 +4,7 @@ import * as newsletterRepo from '../../repositories/newsletter.repo.js';
 import * as userRepo from '../../repositories/user.repo.js';
 import { deliverNewsletterToUser } from '../../services/delivery.service.js';
 import { CATEGORY_KEYS, type CategoryKey } from '../../types/index.js';
+import { getErrorMessage } from '../../utils/error.js';
 import { buildUserKeyboard } from '../keyboards/user.keyboard.js';
 import { formatReferralRewardNotification, getConsentMessage, MESSAGES } from '../messages.js';
 import {
@@ -31,10 +32,6 @@ export type PendingRegistrationState =
 export type PendingRegistrationMap = Map<number, PendingRegistrationState>;
 
 type AnswerCallbackOptions = Parameters<Context['answerCallbackQuery']>[0];
-
-function getErrorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
 
 async function safeAnswerCallback(ctx: Context, options?: AnswerCallbackOptions): Promise<void> {
   try {

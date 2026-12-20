@@ -1,16 +1,13 @@
 import type { Bot, Context } from 'grammy';
 import { logEvent } from '../../repositories/event.repo.js';
 import * as userRepo from '../../repositories/user.repo.js';
+import { getErrorMessage } from '../../utils/error.js';
 import {
   buildProfileInlineKeyboard,
   buildReferralShareKeyboard,
   USER_BUTTONS,
 } from '../keyboards/user.keyboard.js';
 import { formatProfileMessage, formatReferralInviteMessage, MESSAGES } from '../messages.js';
-
-function getErrorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
 
 export function registerStatusCommand<C extends Context = Context>(bot: Bot<C>): void {
   async function handleProfile(ctx: C): Promise<void> {

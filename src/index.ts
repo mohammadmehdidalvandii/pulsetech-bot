@@ -4,11 +4,8 @@ import { createBot } from './bot/bot.js';
 import { pool } from './config/db.js';
 import { env } from './config/env.js';
 import { ErrorSeverity, initErrorNotifier, reportError } from './services/error.service.js';
+import { getErrorMessage } from './utils/error.js';
 import { startRetryWorker } from './workers/retry.worker.js';
-
-function getErrorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
 
 async function bootstrap(): Promise<void> {
   await pool.query('SELECT 1');

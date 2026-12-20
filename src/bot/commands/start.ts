@@ -1,14 +1,11 @@
 import type { Bot, Context } from 'grammy';
 import { logEvent } from '../../repositories/event.repo.js';
 import * as userRepo from '../../repositories/user.repo.js';
+import { getErrorMessage } from '../../utils/error.js';
 import { executeDeepSummaryForUser } from '../handlers/deepSummary.js';
 import type { PendingRegistrationMap } from '../handlers/registration.js';
 import { buildUserKeyboard, USER_BUTTONS } from '../keyboards/user.keyboard.js';
 import { MESSAGES } from '../messages.js';
-
-function getErrorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
 
 function extractSummaryArticleId(ctx: Context): number | undefined {
   const rawMatch = typeof ctx.match === 'string' ? ctx.match.trim() : '';

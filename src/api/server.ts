@@ -1,12 +1,9 @@
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import { type Bot, type Context, webhookCallback } from 'grammy';
 import { env } from '../config/env.js';
+import { getErrorMessage } from '../utils/error.js';
 import { isAuthorized } from './auth.middleware.js';
 import { handleRequest } from './routes.js';
-
-function getErrorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
 
 export function startInternalApiServer<C extends Context = Context>(bot: Bot<C>): http.Server {
   const handleWebhook = env.webhook.url

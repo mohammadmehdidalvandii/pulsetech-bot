@@ -3,12 +3,9 @@ import type { Bot, Context } from 'grammy';
 import * as newsletterRepo from '../repositories/newsletter.repo.js';
 import { broadcastNewsletter, broadcastNoNews } from '../services/broadcast.service.js';
 import { ErrorSeverity, reportError } from '../services/error.service.js';
+import { getErrorMessage } from '../utils/error.js';
 
 let activeBroadcastNewsletterId: number | null = null;
-
-function getErrorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
 
 function sendJson(res: ServerResponse, statusCode: number, payload: Record<string, unknown>): void {
   res.writeHead(statusCode, { 'Content-Type': 'application/json; charset=utf-8' });

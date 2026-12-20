@@ -3,10 +3,7 @@ import * as articleRepo from '../../repositories/article.repo.js';
 import { logEvent } from '../../repositories/event.repo.js';
 import * as userRepo from '../../repositories/user.repo.js';
 import { getOrGenerateDeepSummary } from '../../services/aiSummary.service.js';
-
-function getErrorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
+import { getErrorMessage } from '../../utils/error.js';
 
 function toPersianDigits(value: number | string): string {
   const digits = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
