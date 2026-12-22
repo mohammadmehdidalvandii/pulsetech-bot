@@ -3,7 +3,7 @@ import * as articleRepo from '../../repositories/article.repo.js';
 import { logEvent } from '../../repositories/event.repo.js';
 import * as userRepo from '../../repositories/user.repo.js';
 import { getOrGenerateDeepSummary } from '../../services/aiSummary.service.js';
-import { getErrorMessage } from '../../utils/error.js';
+import { ErrorSeverity, reportError } from '../../services/error.service.js';
 
 function toPersianDigits(value: number | string): string {
   const digits = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
@@ -101,11 +101,15 @@ export async function executeDeepSummaryForUser(ctx: Context, articleId: number)
       await userRepo.refundSummaryCredit(telegramId, credit.source).catch(() => {});
     }
 
-    const errMessage = getErrorMessage(webhookErr);
-    console.error('❌ Error fetching deep summary from n8n:', errMessage);
-    await logEvent('ai_summary_error', {
-      article_id: article.id,
-      error: errMessage,
+    await reportError({
+      context: 'telegram.handler.deep_summary.n8n',
+      error: webhookErr,
+      severity: ErrorSeverity.ERROR,
+      meta: {
+        user_id: user.id,
+        telegram_id: telegramId,
+        article_id: article.id,
+      },
     });
 
     await ctx.api
@@ -132,7 +136,15 @@ export function registerDeepSummaryHandler<C extends Context = Context>(bot: Bot
     try {
       await executeDeepSummaryForUser(ctx, articleId);
     } catch (err: unknown) {
-      console.error('❌ Error in deepSummary callback:', getErrorMessage(err));
+      await reportError({
+        context: 'telegram.handler.deep_summary.callback',
+        error: err,
+        severity: ErrorSeverity.ERROR,
+        meta: {
+          telegram_id: ctx.from?.id,
+          article_id: articleId,
+        },
+      });
     }
   });
 }

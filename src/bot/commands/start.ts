@@ -1,7 +1,7 @@
 import type { Bot, Context } from 'grammy';
 import { logEvent } from '../../repositories/event.repo.js';
 import * as userRepo from '../../repositories/user.repo.js';
-import { getErrorMessage } from '../../utils/error.js';
+import { ErrorSeverity, reportError } from '../../services/error.service.js';
 import { executeDeepSummaryForUser } from '../handlers/deepSummary.js';
 import type { PendingRegistrationMap } from '../handlers/registration.js';
 import { buildUserKeyboard, USER_BUTTONS } from '../keyboards/user.keyboard.js';
@@ -48,9 +48,15 @@ export function registerStartCommand<C extends Context = Context>(
       try {
         await executeDeepSummaryForUser(ctx, summaryArticleId);
       } catch (err: unknown) {
-        const message = getErrorMessage(err);
-        console.error('❌ Error in /start deep summary:', message);
-        await logEvent('db_error', { command: '/start_sum', error: message });
+        await reportError({
+          context: 'telegram.command.start.deep_summary',
+          error: err,
+          severity: ErrorSeverity.ERROR,
+          meta: {
+            telegram_id: telegramId,
+            article_id: summaryArticleId,
+          },
+        });
         await ctx.reply('⚠️ خطایی در پردازش خلاصه‌سازی هوشمند رخ داد. لطفاً دوباره تلاش کنید.');
       }
       return;
@@ -96,9 +102,15 @@ export function registerStartCommand<C extends Context = Context>(
         reply_markup: { remove_keyboard: true },
       });
     } catch (err: unknown) {
-      const message = getErrorMessage(err);
-      console.error('❌ Error in /start:', message);
-      await logEvent('db_error', { command: '/start', error: message });
+      await reportError({
+        context: 'telegram.command.start',
+        error: err,
+        severity: ErrorSeverity.ERROR,
+        meta: {
+          telegram_id: telegramId,
+          ...(referralCode ? { referral_code: referralCode } : {}),
+        },
+      });
       await ctx.reply('⚠️ خطایی در پردازش درخواست رخ داد. لطفاً کمی بعد دوباره تلاش کنید.');
     }
   }

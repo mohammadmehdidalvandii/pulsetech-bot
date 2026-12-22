@@ -2,7 +2,7 @@ import type { Bot, Context } from 'grammy';
 import * as newsletterRepo from '../../repositories/newsletter.repo.js';
 import * as userRepo from '../../repositories/user.repo.js';
 import { deliverNewsletterToUser } from '../../services/delivery.service.js';
-import { getErrorMessage } from '../../utils/error.js';
+import { ErrorSeverity, reportError } from '../../services/error.service.js';
 import { buildUserKeyboard, USER_BUTTONS } from '../keyboards/user.keyboard.js';
 import { MESSAGES } from '../messages.js';
 
@@ -42,7 +42,14 @@ export function registerLatestNewsCommand<C extends Context = Context>(bot: Bot<
 
       await ctx.reply('⚠️ ارسال خبرنامه با مشکل مواجه شد. لطفاً کمی بعد دوباره تلاش کنید.');
     } catch (err: unknown) {
-      console.error('❌ Error in latest news handler:', getErrorMessage(err));
+      await reportError({
+        context: 'telegram.command.latest',
+        error: err,
+        severity: ErrorSeverity.ERROR,
+        meta: {
+          telegram_id: ctx.from.id,
+        },
+      });
 
       await ctx.reply('⚠️ دریافت خبرنامه با خطا مواجه شد. لطفاً دوباره تلاش کنید.');
     }

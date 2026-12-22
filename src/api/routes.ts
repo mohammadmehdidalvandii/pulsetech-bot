@@ -141,7 +141,6 @@ export async function handleRequest<C extends Context = Context>(
           );
         })
         .catch(async (err: unknown) => {
-          console.error(`❌ Background broadcast #${newsletterId} failed:`, err);
           await reportError({
             context: 'api.internal.broadcast.background',
             error: err,
@@ -178,7 +177,6 @@ export async function handleRequest<C extends Context = Context>(
           console.log('✅ Background no-news broadcast completed:', result);
         })
         .catch(async (err: unknown) => {
-          console.error('❌ Background no-news broadcast failed:', err);
           await reportError({
             context: 'api.internal.no-news.background',
             error: err,

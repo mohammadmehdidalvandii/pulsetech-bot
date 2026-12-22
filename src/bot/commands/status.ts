@@ -1,7 +1,6 @@
 import type { Bot, Context } from 'grammy';
-import { logEvent } from '../../repositories/event.repo.js';
 import * as userRepo from '../../repositories/user.repo.js';
-import { getErrorMessage } from '../../utils/error.js';
+import { ErrorSeverity, reportError } from '../../services/error.service.js';
 import {
   buildProfileInlineKeyboard,
   buildReferralShareKeyboard,
@@ -31,9 +30,14 @@ export function registerStatusCommand<C extends Context = Context>(bot: Bot<C>):
         reply_markup: buildProfileInlineKeyboard(),
       });
     } catch (err: unknown) {
-      const message = getErrorMessage(err);
-      console.error('❌ Error in profile command:', message);
-      await logEvent('db_error', { command: '/profile', error: message });
+      await reportError({
+        context: 'telegram.command.profile',
+        error: err,
+        severity: ErrorSeverity.ERROR,
+        meta: {
+          telegram_id: ctx.from.id,
+        },
+      });
       await ctx.reply('⚠️ خطایی در دریافت اطلاعات پروفایل رخ داد. لطفاً دوباره تلاش کنید.');
     }
   }
@@ -66,8 +70,14 @@ export function registerStatusCommand<C extends Context = Context>(bot: Bot<C>):
         ...(shareKeyboard ? { reply_markup: shareKeyboard } : {}),
       });
     } catch (err: unknown) {
-      const message = getErrorMessage(err);
-      console.error('❌ Error generating referral link:', message);
+      await reportError({
+        context: 'telegram.callback.profile.referral_link',
+        error: err,
+        severity: ErrorSeverity.ERROR,
+        meta: {
+          telegram_id: ctx.from.id,
+        },
+      });
       await ctx.answerCallbackQuery({
         text: '⚠️ خطایی در ساخت لینک دعوت رخ داد.',
         show_alert: true,

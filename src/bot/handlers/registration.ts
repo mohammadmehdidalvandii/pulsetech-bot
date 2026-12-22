@@ -3,6 +3,7 @@ import { logEvent } from '../../repositories/event.repo.js';
 import * as newsletterRepo from '../../repositories/newsletter.repo.js';
 import * as userRepo from '../../repositories/user.repo.js';
 import { deliverNewsletterToUser } from '../../services/delivery.service.js';
+import { ErrorSeverity, reportError } from '../../services/error.service.js';
 import { CATEGORY_KEYS, type CategoryKey } from '../../types/index.js';
 import { getErrorMessage } from '../../utils/error.js';
 import { buildUserKeyboard } from '../keyboards/user.keyboard.js';
@@ -104,9 +105,14 @@ export function registerRegistrationHandler<C extends Context = Context>(
         reply_markup: keyboard,
       });
     } catch (err: unknown) {
-      const message = getErrorMessage(err);
-      console.error('❌ Error validating email:', message);
-      await logEvent('db_error', { step: 'email_validation', error: message });
+      await reportError({
+        context: 'telegram.handler.registration.email_validation',
+        error: err,
+        severity: ErrorSeverity.ERROR,
+        meta: {
+          telegram_id: telegramId,
+        },
+      });
       return ctx.reply('⚠️ خطایی در بررسی ایمیل رخ داد. لطفاً دوباره تلاش کنید.');
     }
   });
@@ -179,9 +185,14 @@ export function registerRegistrationHandler<C extends Context = Context>(
         reply_markup: buildCategoriesInlineKeyboard(initialCategories, true),
       });
     } catch (err: unknown) {
-      const message = getErrorMessage(err);
-      console.error('❌ Error completing registration:', message);
-      await logEvent('db_error', { step: 'consent_accept', error: message });
+      await reportError({
+        context: 'telegram.handler.registration.consent_accept',
+        error: err,
+        severity: ErrorSeverity.ERROR,
+        meta: {
+          telegram_id: telegramId,
+        },
+      });
       await ctx.reply('⚠️ خطایی در ثبت اطلاعات رخ داد. لطفاً دوباره تلاش کنید.');
     }
   });
@@ -357,9 +368,15 @@ export function registerRegistrationHandler<C extends Context = Context>(
       });
       await deliverNewsletterToUser(bot as unknown as Bot, fullUser, latestNewsletter);
     } catch (err: unknown) {
-      const message = getErrorMessage(err);
-      console.error('❌ Error finalizing onboarding delivery:', message);
-      await logEvent('db_error', { step: 'onboarding_complete', error: message });
+      await reportError({
+        context: 'telegram.handler.registration.onboarding_complete',
+        error: err,
+        severity: ErrorSeverity.ERROR,
+        meta: {
+          user_id: fullUser.id,
+          telegram_id: telegramId,
+        },
+      });
       await ctx.reply('⚠️ ثبت‌نام شما انجام شد اما در ارسال اولیه خبرنامه خطایی رخ داد.');
     }
   });

@@ -1,7 +1,7 @@
 import type { Bot, Context } from 'grammy';
 import { logEvent } from '../../repositories/event.repo.js';
 import * as userRepo from '../../repositories/user.repo.js';
-import { getErrorMessage } from '../../utils/error.js';
+import { ErrorSeverity, reportError } from '../../services/error.service.js';
 import type { PendingRegistrationMap } from '../handlers/registration.js';
 import { buildUserKeyboard, USER_BUTTONS } from '../keyboards/user.keyboard.js';
 import { MESSAGES } from '../messages.js';
@@ -48,9 +48,14 @@ export function registerStopCommand<C extends Context = Context>(
         reply_markup: buildUserKeyboard(false),
       });
     } catch (err: unknown) {
-      const message = getErrorMessage(err);
-      console.error('❌ Error in /stop:', message);
-      await logEvent('db_error', { command: '/stop', error: message });
+      await reportError({
+        context: 'telegram.command.stop',
+        error: err,
+        severity: ErrorSeverity.ERROR,
+        meta: {
+          telegram_id: telegramId,
+        },
+      });
       await ctx.reply('⚠️ خطایی در لغو اشتراک رخ داد. لطفاً دوباره تلاش کنید.');
     }
   }

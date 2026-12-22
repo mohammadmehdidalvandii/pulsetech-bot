@@ -1,7 +1,7 @@
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import { type Bot, type Context, webhookCallback } from 'grammy';
 import { env } from '../config/env.js';
-import { getErrorMessage } from '../utils/error.js';
+import { ErrorSeverity, reportError } from '../services/error.service.js';
 import { isAuthorized } from './auth.middleware.js';
 import { handleRequest } from './routes.js';
 
@@ -21,7 +21,11 @@ export function startInternalApiServer<C extends Context = Context>(bot: Bot<C>)
       try {
         await handleWebhook(req, res);
       } catch (err: unknown) {
-        console.error('❌ Webhook handler error:', getErrorMessage(err));
+        await reportError({
+          context: 'api.webhook',
+          error: err,
+          severity: ErrorSeverity.ERROR,
+        });
         if (!res.headersSent) {
           res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
           res.end(JSON.stringify({ error: 'Webhook processing failed' }));
@@ -41,7 +45,12 @@ export function startInternalApiServer<C extends Context = Context>(bot: Bot<C>)
 
   const server = http.createServer((req, res) => {
     void onRequest(req, res).catch((err: unknown) => {
-      console.error('❌ Unhandled server error:', getErrorMessage(err));
+      void reportError({
+        context: 'api.server.unhandled',
+        error: err,
+        severity: ErrorSeverity.CRITICAL,
+        meta: { method: req.method, url: req.url },
+      });
       if (!res.headersSent) {
         res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ error: 'Internal Server Error' }));
