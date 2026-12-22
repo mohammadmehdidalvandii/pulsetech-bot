@@ -2,18 +2,13 @@ import { type Bot, type Context, InlineKeyboard } from 'grammy';
 import { env } from '../../config/env.js';
 import * as messageRepo from '../../repositories/message.repo.js';
 import * as userRepo from '../../repositories/user.repo.js';
+import { ErrorSeverity, reportError } from '../../services/error.service.js';
+import { escapeHtml } from '../../utils/html.js';
 import { buildUserKeyboard, USER_BUTTONS } from '../keyboards/user.keyboard.js';
 import { isAdmin } from '../middlewares/admin.js';
 
 export type ContactStateMap = Map<number, boolean>;
 export type AdminReplyStateMap = Map<number, number>;
-
-function escapeHtml(value: string | number | null | undefined): string {
-  return String(value ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-}
 
 export function registerContactHandler<C extends Context = Context>(
   bot: Bot<C>,
@@ -108,7 +103,15 @@ export function registerContactHandler<C extends Context = Context>(
         parse_mode: 'HTML',
       });
     } catch (err: unknown) {
-      console.error('❌ Error opening support reply:', err);
+      await reportError({
+        context: 'telegram.handler.contact.open_reply',
+        error: err,
+        severity: ErrorSeverity.ERROR,
+        meta: {
+          message_id: messageId,
+          telegram_id: ctx.from.id,
+        },
+      });
 
       return ctx.answerCallbackQuery({
         text: 'خطا در دریافت درخواست.',
@@ -169,7 +172,15 @@ export function registerContactHandler<C extends Context = Context>(
         `✅ پاسخ با موفقیت برای کاربر ارسال شد.\nدرخواست شماره ${messageId} بسته شد.`,
       );
     } catch (err: unknown) {
-      console.error('❌ Admin reply error:', err);
+      await reportError({
+        context: 'telegram.handler.contact.admin_reply',
+        error: err,
+        severity: ErrorSeverity.ERROR,
+        meta: {
+          message_id: messageId,
+          telegram_id: telegramId,
+        },
+      });
 
       return ctx.reply(
         '⚠️ ارسال پاسخ با مشکل مواجه شد. درخواست همچنان در حالت انتظار است. لطفاً وضعیت ارسال را بررسی کنید.',
@@ -241,7 +252,14 @@ export function registerContactHandler<C extends Context = Context>(
         },
       );
     } catch (err: unknown) {
-      console.error('❌ Contact message error:', err);
+      await reportError({
+        context: 'telegram.handler.contact.user_message',
+        error: err,
+        severity: ErrorSeverity.ERROR,
+        meta: {
+          telegram_id: telegramId,
+        },
+      });
 
       return ctx.reply('⚠️ هنگام ارسال پیام مشکلی رخ داد. لطفاً دوباره تلاش کنید.');
     }

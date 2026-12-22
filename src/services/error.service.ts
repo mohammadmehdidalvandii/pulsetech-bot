@@ -9,6 +9,7 @@ import {
   type TelegramAlertBot,
 } from '../types/error.type.js';
 import type { User } from '../types/index.js';
+import { escapeHtml } from '../utils/html.js';
 
 export { ErrorSeverity };
 export type { ErrorMeta, ReportErrorInput, SeverityLevel, TelegramAlertBot };
@@ -19,15 +20,6 @@ const COOLDOWN_MS = 60 * 1000;
 
 export function initErrorNotifier(bot: TelegramAlertBot): void {
   botInstance = bot;
-}
-
-function escapeHtml(value: unknown): string {
-  const text =
-    typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
-      ? String(value)
-      : JSON.stringify(value ?? '');
-
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 function extractErrorInfo(error: unknown): { message: string; stack: string | null } {

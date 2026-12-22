@@ -1,14 +1,8 @@
 import type { Bot, Context } from 'grammy';
 import { getReferralStats, getSystemStats } from '../../repositories/stats.repo.js';
 import { ErrorSeverity, reportError } from '../../services/error.service.js';
+import { escapeHtml } from '../../utils/html.js';
 import { isAdmin } from '../middlewares/admin.js';
-
-function escapeHtml(text: string | null | undefined): string {
-  return String(text ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-}
 
 function formatTehranDate(dateValue: Date | string | null | undefined): string {
   if (!dateValue) {

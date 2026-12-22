@@ -3,16 +3,9 @@ import type {
   EmailNewsletterInput,
   EmailRecipientInput,
 } from '../types/emailTemplate.type.js';
+import { escapeHtml } from '../utils/html.js';
 
 export type { BuiltNewsletterEmail, EmailNewsletterInput, EmailRecipientInput };
-
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 
 function isCategoryHeader(blockText: string): boolean {
   const trimmed = blockText.trim();

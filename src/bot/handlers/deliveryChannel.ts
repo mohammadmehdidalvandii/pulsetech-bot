@@ -1,6 +1,7 @@
 import { type Bot, type Context, InlineKeyboard } from 'grammy';
 import { findByTelegramId, updateDeliveryChannel } from '../../repositories/user.repo.js';
 import type { DeliveryChannel, User } from '../../types/index.js';
+import { escapeHtml } from '../../utils/html.js';
 import { USER_BUTTONS } from '../keyboards/user.keyboard.js';
 
 export const CHANNEL_LABELS: Record<DeliveryChannel, string> = {
@@ -13,13 +14,6 @@ const VALID_CHANNELS: readonly DeliveryChannel[] = ['telegram', 'email', 'both']
 
 export function isDeliveryChannel(value: string): value is DeliveryChannel {
   return (VALID_CHANNELS as readonly string[]).includes(value);
-}
-
-function escapeHtml(value: string | null | undefined): string {
-  return String(value ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
 }
 
 export function buildChannelInlineKeyboard(
