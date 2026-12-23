@@ -19,8 +19,10 @@ import { deliverNewsletterByEmail } from './emailDelivery.service.js';
 export type { BroadcastOptions, BroadcastStats, NoNewsBroadcastResult };
 
 const NO_NEWS_MESSAGE = '📰 امروز خبر جدیدی تا این لحظه منتشر نشد.';
-const BATCH_SIZE = 10;
-const BATCH_DELAY_MS = 1000;
+const TELEGRAM_BATCH_SIZE = 10;
+const TELEGRAM_BATCH_DELAY_MS = 1000;
+const EMAIL_BATCH_SIZE = 10;
+const EMAIL_BATCH_DELAY_MS = 1500;
 
 export async function broadcastNewsletter<C extends Context = Context>(
   bot: Bot<C>,
@@ -37,11 +39,24 @@ export async function broadcastNewsletter<C extends Context = Context>(
       ? await userRepo.findActiveByHour(options.hour)
       : await userRepo.findAllActive();
 
+  const telegramUsers = targetUsers.filter((user) => {
+    const channel = user.delivery_channel || 'telegram';
+    return channel === 'telegram' || channel === 'both';
+  });
+
+  const emailUsers = targetUsers.filter((user) => {
+    const channel = user.delivery_channel || 'telegram';
+    return (channel === 'email' || channel === 'both') && Boolean(user.email);
+  });
+
   await logEvent('broadcast_started', {
     newsletter_id: newsletter.id,
     target_hour: options.hour ?? null,
     target_users: targetUsers.length,
-    batch_size: BATCH_SIZE,
+    telegram_targets: telegramUsers.length,
+    email_targets: emailUsers.length,
+    telegram_batch_size: TELEGRAM_BATCH_SIZE,
+    email_batch_size: EMAIL_BATCH_SIZE,
   });
 
   const stats: BroadcastStats = {
@@ -62,54 +77,88 @@ export async function broadcastNewsletter<C extends Context = Context>(
     email_retry_scheduled: 0,
   };
 
-  const deliveredUserIds: number[] = [];
-  const userBatches = chunkArray(targetUsers, BATCH_SIZE);
+  const deliveredUserIds = new Set<number>();
 
-  for (let i = 0; i < userBatches.length; i++) {
-    const batch = userBatches[i];
+  // 1) Telegram broadcast (batches of 10)
+  const telegramBatches = chunkArray(telegramUsers, TELEGRAM_BATCH_SIZE);
+  for (let i = 0; i < telegramBatches.length; i++) {
+    const batch = telegramBatches[i];
     if (!batch) {
       continue;
     }
 
     const results = await Promise.allSettled(
       batch.map(async (user) => {
-        const [telegramRes, emailRes] = await Promise.all([
-          deliverNewsletterToUser(bot as unknown as Bot, user, newsletter),
-          deliverNewsletterByEmail(user, newsletter),
-        ]);
-        return { userId: user.id, telegramRes, emailRes };
+        const telegramRes = await deliverNewsletterToUser(bot as unknown as Bot, user, newsletter);
+        return { userId: user.id, telegramRes };
       }),
     );
 
     for (const res of results) {
       if (res.status === 'fulfilled') {
-        const { userId, telegramRes, emailRes } = res.value;
+        const { userId, telegramRes } = res.value;
 
-        if (telegramRes.outcome === 'sent') stats.successful_deliveries++;
-        else if (telegramRes.outcome === 'blocked') stats.blocked_subscribers++;
-        else if (telegramRes.outcome === 'pending') stats.retry_scheduled++;
-        else if (telegramRes.outcome === 'skipped_duplicate') stats.skipped_duplicates++;
-        else if (telegramRes.outcome === 'failed') stats.failed_deliveries++;
-
-        if (emailRes.outcome === 'sent') stats.email_sent++;
-        else if (emailRes.outcome === 'pending') stats.email_retry_scheduled++;
-        else if (emailRes.outcome === 'failed') stats.email_failed++;
-
-        if (telegramRes.outcome === 'sent' || emailRes.outcome === 'sent') {
-          deliveredUserIds.push(userId);
+        if (telegramRes.outcome === 'sent') {
+          stats.successful_deliveries++;
+          deliveredUserIds.add(userId);
+        } else if (telegramRes.outcome === 'blocked') {
+          stats.blocked_subscribers++;
+        } else if (telegramRes.outcome === 'pending') {
+          stats.retry_scheduled++;
+        } else if (telegramRes.outcome === 'skipped_duplicate') {
+          stats.skipped_duplicates++;
+        } else if (telegramRes.outcome === 'failed') {
+          stats.failed_deliveries++;
         }
       } else {
         stats.failed_deliveries++;
       }
     }
 
-    if (i < userBatches.length - 1) {
-      await sleep(BATCH_DELAY_MS);
+    if (i < telegramBatches.length - 1) {
+      await sleep(TELEGRAM_BATCH_DELAY_MS);
     }
   }
 
-  if (deliveredUserIds.length > 0) {
-    await userRepo.markNewsletterSentToday(deliveredUserIds);
+  // 2) Email broadcast (independent batches of 10)
+  const emailBatches = chunkArray(emailUsers, EMAIL_BATCH_SIZE);
+  for (let i = 0; i < emailBatches.length; i++) {
+    const batch = emailBatches[i];
+    if (!batch) {
+      continue;
+    }
+
+    const results = await Promise.allSettled(
+      batch.map(async (user) => {
+        const emailRes = await deliverNewsletterByEmail(user, newsletter);
+        return { userId: user.id, emailRes };
+      }),
+    );
+
+    for (const res of results) {
+      if (res.status === 'fulfilled') {
+        const { userId, emailRes } = res.value;
+
+        if (emailRes.outcome === 'sent') {
+          stats.email_sent++;
+          deliveredUserIds.add(userId);
+        } else if (emailRes.outcome === 'pending') {
+          stats.email_retry_scheduled++;
+        } else if (emailRes.outcome === 'failed') {
+          stats.email_failed++;
+        }
+      } else {
+        stats.email_failed++;
+      }
+    }
+
+    if (i < emailBatches.length - 1) {
+      await sleep(EMAIL_BATCH_DELAY_MS);
+    }
+  }
+
+  if (deliveredUserIds.size > 0) {
+    await userRepo.markNewsletterSentToday([...deliveredUserIds]);
   }
 
   const summaryRes = await query<SummaryRow>(`
@@ -134,7 +183,7 @@ export async function broadcastNoNews<C extends Context = Context>(
   bot: Bot<C>,
 ): Promise<NoNewsBroadcastResult> {
   const activeUsers = await userRepo.findAllActive();
-  const userBatches = chunkArray(activeUsers, BATCH_SIZE);
+  const userBatches = chunkArray(activeUsers, TELEGRAM_BATCH_SIZE);
 
   let sentCount = 0;
   let blockedCount = 0;
@@ -176,7 +225,7 @@ export async function broadcastNoNews<C extends Context = Context>(
     }
 
     if (i < userBatches.length - 1) {
-      await sleep(BATCH_DELAY_MS);
+      await sleep(TELEGRAM_BATCH_DELAY_MS);
     }
   }
 
