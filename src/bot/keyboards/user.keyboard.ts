@@ -7,6 +7,7 @@ export const USER_BUTTONS = {
   DELIVERY_CHANNEL: '📬 کانال دریافت',
   CATEGORIES: '🗂 دسته‌بندی‌ها',
   DELIVERY_HOUR: '⏰ ساعت دریافت',
+  REFERRAL: '🔗 دعوت از دوستان و کسب ستاره',
   STOP: '🔕 لغو اشتراک',
   START_AGAIN: '🔔 فعال‌سازی مجدد',
   HELP: '📌 راهنما',
@@ -31,7 +32,14 @@ export function buildUserKeyboard(isActive = true): Keyboard {
     kb.text(USER_BUTTONS.START_AGAIN);
   }
 
-  return kb.row().text(USER_BUTTONS.HELP).text(USER_BUTTONS.CONTACT_ADMIN).resized().persistent();
+  return kb
+    .row()
+    .text(USER_BUTTONS.REFERRAL)
+    .row()
+    .text(USER_BUTTONS.HELP)
+    .text(USER_BUTTONS.CONTACT_ADMIN)
+    .resized()
+    .persistent();
 }
 
 export function buildDeliveryHourKeyboard(currentHour: number): InlineKeyboard {
