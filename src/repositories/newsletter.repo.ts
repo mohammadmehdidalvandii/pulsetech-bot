@@ -20,7 +20,7 @@ export async function findLatestToday(): Promise<Newsletter | null> {
   return queryOne<Newsletter>(
     `SELECT ${NEWSLETTER_SELECT_COLUMNS}
      FROM newsletters
-     WHERE created_at >= CURRENT_DATE
+     WHERE (created_at AT TIME ZONE 'Asia/Tehran')::date = (NOW() AT TIME ZONE 'Asia/Tehran')::date
      ORDER BY created_at DESC, id DESC
      LIMIT 1`,
   );
