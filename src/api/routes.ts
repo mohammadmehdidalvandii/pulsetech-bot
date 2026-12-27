@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Bot, Context } from 'grammy';
 import * as newsletterRepo from '../repositories/newsletter.repo.js';
+import { sendBroadcastReportToAdmin } from '../services/adminReport.service.js';
 import { broadcastNewsletter, broadcastNoNews } from '../services/broadcast.service.js';
 import { ErrorSeverity, reportError } from '../services/error.service.js';
 import { getErrorMessage } from '../utils/error.js';
@@ -134,11 +135,22 @@ export async function handleRequest<C extends Context = Context>(
       });
 
       void broadcastNewsletter(bot as unknown as Bot, newsletterId, { hour: targetHour })
-        .then((stats) => {
+        .then(async (stats) => {
           console.log(
             `✅ Background broadcast #${newsletterId} (hour=${targetHour ?? 'all'}) completed:`,
             stats,
           );
+
+          try {
+            await sendBroadcastReportToAdmin(bot as unknown as Bot, stats);
+          } catch (reportErr: unknown) {
+            await reportError({
+              context: 'api.internal.broadcast.adminReport',
+              error: reportErr,
+              severity: ErrorSeverity.WARN,
+              meta: { newsletterId, targetHour },
+            });
+          }
         })
         .catch(async (err: unknown) => {
           await reportError({
