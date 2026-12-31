@@ -181,8 +181,13 @@ export async function broadcastNewsletter<C extends Context = Context>(
 
 export async function broadcastNoNews<C extends Context = Context>(
   bot: Bot<C>,
+  options: BroadcastOptions = {},
 ): Promise<NoNewsBroadcastResult> {
-  const activeUsers = await userRepo.findAllActive();
+  const activeUsers =
+    options.hour !== undefined
+      ? await userRepo.findActiveByHour(options.hour)
+      : await userRepo.findAllActive();
+
   const userBatches = chunkArray(activeUsers, TELEGRAM_BATCH_SIZE);
 
   let sentCount = 0;
@@ -235,6 +240,9 @@ export async function broadcastNoNews<C extends Context = Context>(
     failed: failedCount,
   };
 
-  await logEvent('no_news_notification_sent', result);
+  await logEvent('no_news_notification_sent', {
+    ...result,
+    target_hour: options.hour ?? null,
+  });
   return result;
 }

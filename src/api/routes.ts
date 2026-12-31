@@ -178,21 +178,47 @@ export async function handleRequest<C extends Context = Context>(
 
   if (method === 'POST' && url === '/internal/no-news') {
     try {
+      const body = await readJsonBody(req);
+
+      let targetHour: number | undefined;
+      try {
+        targetHour = parseOptionalHour(body.hour);
+      } catch (validationErr: unknown) {
+        sendJson(res, 400, { success: false, error: getErrorMessage(validationErr) });
+        return;
+      }
+
+      const todayNewsletter = await newsletterRepo.findLatestToday();
+      if (todayNewsletter) {
+        sendJson(res, 200, {
+          success: true,
+          skipped: true,
+          newsletter_id: todayNewsletter.id,
+          message: 'Newsletter already published today; skipping no-news broadcast',
+        });
+        return;
+      }
+
       sendJson(res, 202, {
         success: true,
         accepted: true,
+        ...(targetHour !== undefined ? { hour: targetHour } : {}),
         message: 'No-news broadcast queued in background',
       });
 
-      void broadcastNoNews(bot as unknown as Bot)
+      void broadcastNoNews(bot as unknown as Bot, { hour: targetHour })
         .then((result) => {
-          console.log('✅ Background no-news broadcast completed:', result);
+          console.log(
+            `✅ Background no-news broadcast (hour=${targetHour ?? 'all'}) completed:`,
+            result,
+          );
         })
         .catch(async (err: unknown) => {
           await reportError({
             context: 'api.internal.no-news.background',
             error: err,
             severity: ErrorSeverity.ERROR,
+            meta: { targetHour },
           });
         });
 
