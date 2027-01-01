@@ -23,8 +23,12 @@ services:
     build: ./xray
     container_name: pulsetech-xray
     restart: unless-stopped
+    volumes:
+      - ./xray/links.txt:/etc/xray/links.txt:ro
     environment:
-      XRAY_LINK: ${XRAY_LINK}
+      XRAY_LINKS_FILE: /etc/xray/links.txt
+      XRAY_LINK: ${XRAY_LINK:-}
+      XRAY_LOG_LEVEL: ${XRAY_LOG_LEVEL:-warning}
     networks:
       - pulsetech-internal
 
@@ -69,4 +73,4 @@ networks:
   pulsetech-internal:
     driver: bridge
   proxy:
-    external: true  
+    external: true
